@@ -1,9 +1,9 @@
 """7단계 적응형 측정 · 함수별 정답 검증 및 순수 측정. Python 3.10 이상.
 
-python scan_7stage_refined.py --scan-order 2 --option all --scan-mode 0 --model 0
-python scan_7stage_refined.py --option 1 2 3 --function-modes 1=1 2=2 3=0 --shape 65 65
-python scan_7stage_refined.py --scan-mode 2 --model 2 --option 5
-장비 연결에는 FUNCTIONS의 measure 항목을 사용하세요. 설정 예시는 scan_7stage_refined.ipynb에 있습니다.
+python scan_7stage_retrain.py --scan-order 2 --option all --scan-mode 0 --model 0
+python scan_7stage_retrain.py --option 1 2 3 --function-modes 1=1 2=2 3=0 --shape 65 65
+python scan_7stage_retrain.py --scan-mode 2 --model 2 --option 5
+장비 연결에는 FUNCTIONS의 measure 항목을 사용하세요. 설정 예시는 scan_7stage_retrain.ipynb에 있습니다.
 모듈로 불러오면 자동 실행하지 않습니다. run_configured 또는 run_all을 호출하세요.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ SHOW_ROUTE = True            # 대표 결과의 세 가지 경로를 추가 측�
 ROUTE_STAGE = None           # None 자동 / 1~7 중 원하는 단계
 
 # 2. 회귀와 위상 보정
-REGRESSION_MODEL = 2         # 0 두 모델 비교 / 1 Multi-KNN / 2 Multi-RBF
+REGRESSION_MODEL = 0         # 0 두 모델 비교 / 1 Multi-KNN / 2 Multi-RBF
 PHASE_CORRECTION = 4         # 0 끔 / 1 평면파 / 2 구면파 / 3 2차식 / 4 자동
 RBF_MEMBERS = [(0.70, 1e-5), (0.85, 1e-6), (1.00, 1e-5),
                (1.12, 1e-4), (1.25, 1e-3)]
@@ -49,6 +49,9 @@ THRESHOLD_COST = 2.0         # 추가 측정 비용의 가중치
 ROUGHNESS_GUARD = 3.0        # 고주파 변동 보정 배수
 
 # 5. 예측과 출력
+FMAX_REFIT = 2               # 0 유지 / 1 전체점 재학습 / 2 전체점 재학습 + 필요시 다중 폭 RBF
+COMPARE_REFIT = True         # 새 측정 없이 미사용/기본 재학습/적응형 RBF의 비용과 오차 비교
+REFIT_CSV_PATH = None        # 예시 "refit_comparison.csv". 비교표를 저장할 때 지정
 FMAX_MODE = 2                # 0 기존 선형 / 1 추가 측정 없는 3차 보간 / 2 적응형 주파수 점검
 SHOW_FMAX_DIAGNOSTICS = True # 측정점과 주파수별 잔여 에너지 비교 그림
 FMAX_BUDGET = 2048           # 한 조합의 추가 측정점 상한. 격자점의 1%를 올림한 값도 상한으로 적용
@@ -1230,6 +1233,14 @@ def rbf_settings(configs=None):
 
 class MultiRBFEnsemble:
     """실수·복소수 가우시안 커널 회귀. 관측점은 불규칙해도 격자 예측에 축별 행렬곱을 씁니다."""
+    scales = (1.,)
+
+    def _kernel(self, sq, ell):
+        value = np.exp(-sq/(2*ell**2))
+        for b in self.scales[1:]:
+            value += b*b*np.exp(-sq/(2*(ell*b)**2))
+        return value
+
     def __init__(self, grid, info, stride, configs=None):
         self.grid = grid
         self.info = info
@@ -1277,7 +1288,7 @@ class MultiRBFEnsemble:
             offset = data[idx].mean()
             rhs = data[idx]-offset
             for factor, ridge in self.configs:
-                K = np.exp(-sq/(2*factor**2))
+                K = self._kernel(sq, factor)
                 K.flat[::len(idx)+1] += max(ridge, 1e-12)
                 coef = cho_solve(cho_factor(K, overwrite_a=True, check_finite=False),
                                  rhs, check_finite=False)
@@ -1313,7 +1324,12 @@ class MultiRBFEnsemble:
             for member,(ell,coef,table) in enumerate(weights):
                 Y = np.exp(-dy/(2*ell**2))
                 X = np.exp(-dx/(2*ell**2))
-                pred[member][rect] += (Y @ table @ X.T + offset)*w
+                field = Y @ table @ X.T
+                for b in self.scales[1:]:
+                    Y = np.exp(-dy/(2*(ell*b)**2))
+                    X = np.exp(-dx/(2*(ell*b)**2))
+                    field += b*b*(Y @ table @ X.T)
+                pred[member][rect] += (field + offset)*w
         return pred/total
 
     def _field(self, members, coords):
@@ -1333,7 +1349,7 @@ class MultiRBFEnsemble:
                 keep = active[k:k+2048]
                 sq = cdist(q[keep],pts,"sqeuclidean")
                 for member,(ell,coef,table) in enumerate(weights):
-                    pred[member,keep] += w[keep]*(np.exp(-sq/(2*ell**2)) @ coef + offset)
+                    pred[member,keep] += w[keep]*(self._kernel(sq,ell) @ coef + offset)
         members = self._field(pred/total,q)
         dist = self.tree.query(q*self.step,k=1)[0]
         out = members.mean(0),members.var(0),dist
@@ -2265,7 +2281,7 @@ def _frequency_probes(scan, acquire, budget):
                 n_measured=total, n_fmax_extra=len(added))
     h.update(new_coords=np.vstack((h["new_coords"],added)), fmax_groups=groups,
              new_measured=h["new_measured"]+len(added),cum_measured=total,n_fmax_extra=len(added))
-    # 추가 측정은 복원에만 덮어쓰고 앙상블 예측, 분산, 학습점은 보존합니다.
+    # 점검이 끝난 다음 FMAX_REFIT 설정에 따라 모델과 복원 영상을 함께 갱신합니다.
     scan["reconstruction"][mask] = z[mask]
     h["mu_map"] = scan["reconstruction"]
 
@@ -2337,7 +2353,8 @@ def scan_summary(result):
             "n_avoided", "measurement_ratio", "avoidance_ratio")
     summary = {key: result[key] for key in keys}
     summary["k"] = summary["oversampling_factor"]
-    for key in ("f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
+    for key in ("n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
+                "f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
                 "fmax_check_ratio", "fmax_pilot_n", "fmax_change_pct", "fmax_status", "fmax_checkpoint",
                 "option", "scan_mode", "function_name", "var_threshold", "threshold_info", "threshold_policy", "policy_name", "final_threshold",
                 "error_reference", "target_ratio", "dynamic_rate", "antenna", "n_reference_extra", "phase_info",
@@ -2487,7 +2504,7 @@ def plot_frequency_diagnostics(scan):
         for side in ("bottom","left"):
             ax.spines[side].set_color("#A7B7C8")
         ax.grid(color="#E2E9EE",linewidth=.65)
-    for m,color,label in ((before,"#526D8E","Training"),(extra,brown,"Frequency checks")):
+    for m,color,label in ((before,"#526D8E","Initial training"),(extra,brown,"Frequency checks")):
         if m.any():
             xy = g.xy(np.argwhere(m))
             a.scatter(*xy.T,s=max(2,min(12,15000/len(xy))),color=color,alpha=.88,
@@ -2539,6 +2556,124 @@ def plot_frequency_diagnostics(scan):
                  fontsize=14,color=ink,weight="bold")
     return fig
 
+
+
+REFIT_LABELS = {0:"미사용", 1:"전체 재학습", 2:"적응형 재학습"}
+
+
+def _check_refit(choice, compare):
+    if not _integer(choice) or choice not in REFIT_LABELS:
+        raise ValueError("FMAX_REFIT는 0, 1, 2 중에서 지정하세요.")
+    if not isinstance(compare, bool):
+        raise ValueError("COMPARE_REFIT은 True 또는 False여야 합니다.")
+
+
+def _refit_kind(scan, requested):
+    if not requested or not scan["n_fmax_extra"]:
+        return 0
+    # 측정 중 사용한 점검 기준으로만 커널을 고릅니다. 정답과 함수 번호는 사용하지 않습니다.
+    if (requested == 2 and scan["regression_model"] == 2 and
+            (scan["fmax_check_ratio"] or 0.) > .05 and scan["history"][0]["stride"] >= 4):
+        return 2
+    return 1
+
+
+def _fit_with_probes(scan, kind, want_members):
+    """원래 학습 순서와 묶음별 점검 순서를 사용합니다. 측정기나 참조 함수 호출은 없습니다."""
+    start = perf_counter()
+    hist = scan["history"]
+    rc = np.vstack([h["fit_coords"] for h in hist]+hist[-1]["fmax_groups"])
+    if (len(rc)!=scan["n_measured"] or not scan["mask"][tuple(rc.T)].all()
+            or len(np.unique(rc,axis=0))!=len(rc)):
+        raise RuntimeError("재학습 좌표와 실측점 집합이 다릅니다.")
+    grid, stride = scan["grid"], hist[0]["stride"]
+    model = _new_ensemble(grid,scan["phase_info"],scan["regression_model"],stride,scan["rbf_configs"])
+    if kind == 2:
+        model.scales = tuple(b for b in (1.,.25,.0625) if stride*b >= 1.)
+    model.fit(rc,scan["measured"][tuple(rc.T)],stage=7)
+    fitted = perf_counter()
+    maps = model.predict_full_map(grid.shape,return_members=want_members)
+    if not np.isfinite(maps[0]).all() or not np.isfinite(maps[1]).all():
+        raise FloatingPointError("재학습 결과가 유한하지 않습니다.")
+    recon = maps[0].copy()
+    recon[scan["mask"]] = scan["measured"][scan["mask"]]
+    done = perf_counter()
+    return dict(model=model,prediction=maps[0],variance=maps[1],reconstruction=recon,
+                members=maps[3] if want_members else None,fit_s=fitted-start,
+                map_s=done-fitted,refit_s=done-start)
+
+
+def _apply_probe_refit(scan, requested, keep_before, want_members):
+    kind = _refit_kind(scan, requested)
+    scan.update(fmax_refit=int(requested),refit_kind=kind,n_train_final=scan["n_fit"],
+                refit_fit_s=0.,refit_map_s=0.)
+    scan["timing"]["refit"] = 0.
+    if not kind:
+        return
+    if keep_before:
+        scan["_before_refit"] = (scan["model"],scan["prediction"])
+    out = _fit_with_probes(scan, kind, want_members)
+    scan.update(model=out["model"],prediction=out["prediction"],variance=out["variance"],
+                reconstruction=out["reconstruction"],n_train_final=scan["n_measured"],
+                refit_fit_s=out["fit_s"],refit_map_s=out["map_s"])
+    if want_members:
+        scan["members"] = out["members"]
+    scan["history"][-1].update(ensemble_mean=out["prediction"],mu_map=out["reconstruction"],
+                               var_map=out["variance"])
+    scan["timing"]["refit"] = out["refit_s"]
+
+
+def _compare_refits(scan, basis, enabled):
+    """하나의 고정된 측정 기록에서 회귀 선택만 바꿉니다. 각 행의 시간은 해당 선택의 독립 실행 비용입니다."""
+    chosen = scan.get("refit_kind",0)
+    component_time = scan["compute_s"]-scan["timing"]["k10"]-scan["timing"].get("refit",0.)
+    options = (0,1,2) if scan["regression_model"]==2 else (0,1)
+    cache, records = {}, []
+    for requested in options:
+        kind = _refit_kind(scan,requested)
+        if kind not in cache:
+            if kind == chosen:
+                common = scan["common_k10"]
+                secs = scan["timing"].get("refit",0.)
+                scores = scan.get("ensemble_rmse",{})
+                unseen = scan.get("unmeasured_rmse",{})
+                fit_s, map_s = scan.get("refit_fit_s",0.),scan.get("refit_map_s",0.)
+            else:
+                if kind == 0:
+                    net, pred = scan["_before_refit"]
+                    fit_s = map_s = secs = 0.
+                else:
+                    fitted = _fit_with_probes(scan,kind,scan["mode"]=="complex" and scan["has_ground_truth"])
+                    net, pred = fitted["model"],fitted["prediction"]
+                    fit_s, map_s, secs = fitted["fit_s"],fitted["map_s"],fitted["refit_s"]
+                    del fitted
+                # 공통 좌표에서 이 모델로 새로 예측합니다. 다른 모델의 k=10 캐시는 재사용하지 않습니다.
+                arm = dict(scan,model=net,prediction=pred,grid_k10=None,prediction_k10=None)
+                common = _on_reference_grid(arm,basis,enabled)
+                scores,unseen = (_component_scores(pred,scan["ground_truth"],scan["mask"])
+                                 if scan["has_ground_truth"] else ({},{}))
+                del arm,net,pred
+            spec = scan["grid_k10"] or {}
+            cache[kind] = dict(option=scan["option"],function=scan["function_name"],model=scan["model_name"],
+                scan_mode=scan["scan_mode"],value_type=scan["mode"],center=scan["center_name"],
+                policy=scan["policy_name"],refit_kind=kind,applied=("미사용","기존 커널·전체점","다중 폭 RBF·전체점")[kind],
+                n_fit=scan["n_fit"],n_fmax_extra=scan["n_fmax_extra"],measured=scan["n_measured"],
+                n_train_final=scan["n_measured"] if kind else scan["n_fit"],
+                f_max=scan["f_max"],fmax_check_ratio=scan["fmax_check_ratio"],
+                own_nx=spec.get("nx"),own_ny=spec.get("ny"),
+                own_avoidance_pct=100*spec["avoidance_ratio"] if spec else None,
+                common_basis=basis["model_name"],common_nx=common["nx"],common_ny=common["ny"],
+                common_avoidance_pct=100*common["avoidance"] if common["avoidance"] is not None else None,
+                final_nx=scan["grid"].nx,final_ny=scan["grid"].ny,
+                final_avoidance_pct=100*scan["final_grid"]["avoidance_ratio"],
+                base_compute_s=component_time,refit_fit_s=fit_s,refit_map_s=map_s,refit_s=secs,
+                common_predict_s=common["seconds"],compute_s=component_time+secs+(common["seconds"] or 0.),
+                acquisition_s=scan["timing"]["acquisition"])
+            for prefix,values in (("common",common["scores"] or {}),("final",scores),("unmeasured",unseen)):
+                for label,key in (("Amplitude","amplitude_rmse"),("Phase","phase_rmse_rad"),("Value","value_rmse")):
+                    cache[kind][prefix+"_"+key]=values.get(label)
+        records.append(dict(cache[kind],fmax_refit=requested,requested=REFIT_LABELS[requested]))
+    return records
 
 
 def predict_k10(scan):
@@ -2695,7 +2830,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                   base_stride, var_threshold, energy_fraction, compute_k10, phase_correction,
                   regression_model, rbf_configs, center_check, threshold_cost, roughness_guard,
                   threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
-                  function_name=None, truth_reader=None, fmax_mode=0, fmax_budget=2048,
+                  function_name=None, truth_reader=None, fmax_refit=0, compare_refit=False, fmax_mode=0, fmax_budget=2048,
                   scan_order=0, order_scope="all", scan_center=None, turn_spacing=None):
     known = scan_mode == 1
     function_name = function_name or FUNCTION_NAMES[option]
@@ -2730,6 +2865,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                                threshold_policy=threshold_policy, dynamic_rate=dynamic_rate, target_ratio=target_ratio,
                                center_mode=center_mode,pilot_fraction=pilot_fraction,rbf_pilot_tuning=rbf_pilot_tuning)
     _update_frequencies(scan, acquire, fmax_mode, fmax_budget, energy_fraction)
+    _apply_probe_refit(scan, fmax_refit, compare_refit, known and value_type=="complex")
     # 하나의 장비를 공유한 조합에서는 캐시에서 얻은 요청을 실제 호출 내역에서 제외합니다.
     scan["sensor_coords_xy"] = (scan["coords_xy"].copy() if read_log is None
                                 else np.asarray(read_log[offset:], dtype=float).reshape(-1,2))
@@ -2755,6 +2891,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
     if antenna is not None:
         scan["antenna"] = scan["history"][-1]["antenna"] = antenna
     print(f"  회귀 {scan['n_fit']:,}점 + 주파수 점검 {scan['n_fmax_extra']:,}점 | {scan['fmax_status']}")
+    print(f"  재학습 요청 {REFIT_LABELS[fmax_refit]} | 적용 {scan['refit_kind']} | 최종 학습 {scan['n_train_final']:,}점")
     if known:
         scan["n_reference_extra"] = int(scan["mask"].size - (0 if independent else scan["n_measured"]))
         print(f"  검증용 추가 계산 {scan['n_reference_extra']:,}점  |  적응형 측정 수에서 제외")
@@ -2776,7 +2913,8 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                  regression_model=1, rbf_configs=None, center_check=False, threshold_cost=2., roughness_guard=3.,
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False, _sources=None,
-                 scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048):
+                 scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
+            fmax_refit=0, _compare_refit=False):
     """1 = 정답 검증, 2 = 순수 측정. 항상 {번호: 결과}를 반환합니다.
 
     var_threshold="auto"는 초기 실측만으로 교정합니다. 숫자는 초기값입니다.
@@ -2800,6 +2938,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
     check_centers(center_mode,pilot_fraction,rbf_pilot_tuning)
     threshold_policy = check_policy(threshold_policy,dynamic_rate,target_ratio)
     var_threshold = check_threshold(var_threshold,threshold_cost,roughness_guard)
+    _check_refit(fmax_refit, _compare_refit)
     _check_fmax(fmax_mode, fmax_budget)
     for key, value in (("ENERGY_FRACTION", energy_fraction),):
         if (isinstance(value, bool) or not isinstance(value, (float, int, np.floating, np.integer))
@@ -2819,6 +2958,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                          var_threshold, float(energy_fraction), compute_k10, phase_correction,
                          regression_model, rbf_configs, center_check, threshold_cost, roughness_guard,
                          threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
+                         fmax_refit=fmax_refit,compare_refit=_compare_refit,
                          fmax_mode=fmax_mode, fmax_budget=fmax_budget,
                          function_name=_sources[n][2], truth_reader=_sources[n][3],
                          scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing)
@@ -2863,7 +3003,8 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
                phase_correction=4, rbf_configs=None, center_check=False, threshold_cost=2., roughness_guard=3.,
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
-                 scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048):
+                 scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
+            fmax_refit=0):
     """반환값 runs[모델 번호][함수 번호]. 0은 두 모델, 1은 KNN, 2는 RBF입니다."""
     choice = check_regressor(regression_model, allow_both=True)
     models = (1,2) if choice==0 else (choice,)
@@ -2879,7 +3020,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
         runs[model] = run_selected(scan_mode, numbers, value_type, grid.shape,
             scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
             x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,
-            fmax_mode=fmax_mode,fmax_budget=fmax_budget,
+            fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
             var_threshold=var_threshold,energy_fraction=energy_fraction,settings=settings,
             custom_function=reader,compute_k10=compute_k10,phase_correction=phase_correction,
             regression_model=model,rbf_configs=rbf_configs,center_check=center_check,
@@ -3024,6 +3165,8 @@ def comparison_rows(runs):
                        selection_only_s=t["selection"], frequency_s=t["frequency"],
                        common_predict_s=com["seconds"], acquisition_s=t["acquisition"],
                        own_compute_s=s["compute_s"], own_predict_s=t["k10"], own_fmax=s["f_max"],
+                       fmax_refit=s["fmax_refit"],refit_kind=s["refit_kind"],n_train_final=s["n_train_final"],
+                       refit_s=t["refit"],refit_fit_s=s["refit_fit_s"],refit_map_s=s["refit_map_s"],
                        fmax_mode=s["fmax_mode"],fmax_before=s["f_max_before"],n_fit=s["n_fit"],
                        n_fmax_extra=s["n_fmax_extra"],fmax_status=s["fmax_status"],fmax_limit=s["fmax_limit"],
                        fmax_check_ratio=s["fmax_check_ratio"],fmax_change_pct=s["fmax_change_pct"],
@@ -3075,7 +3218,8 @@ def _save_arrays(item, path):
     """측정 데이터와 격자 좌표를 저장합니다. 정답이 없는 경우 정답 항목은 저장하지 않습니다."""
     arrays = {name:item[name] for name in ("mask","measured","coords","coords_xy","stages",
                                           "prediction","reconstruction","variance")}
-    for k in ("n_fit","n_fmax_extra","fmax_mode","fmax_budget","fmax_limit","fmax_status","fmax_pilot_n",
+    arrays["refit_s"]=item["timing"]["refit"]
+    for k in ("fmax_refit","refit_kind","n_train_final","n_fit","n_fmax_extra","fmax_mode","fmax_budget","fmax_limit","fmax_status","fmax_pilot_n",
               "fmax_check_ratio","fmax_change_pct","f_max_before","fmax_checkpoint"):
         arrays[k]=item[k] if item[k] is not None else np.nan
     arrays["fmax_coords"]=item["coords"][item["n_fit"]:]
@@ -3109,7 +3253,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
             custom_function=None, device_function=None, compute_k10=True,
             function_modes=None, functions=None,
             scan_order=0, order_scope="all", scan_center=None, turn_spacing=None,
-            verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=0, fmax_budget=2048):
+            verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=0, fmax_budget=2048,
+            fmax_refit=0, compare_refit=False, refit_csv_path=None):
     """모드 0은 가능한 양쪽 실행, 1은 정답 검증, 2는 순수 측정입니다.
 
     function_modes={1:1, 2:2, 3:0}으로 개별 모드를 우선 지정합니다.
@@ -3120,8 +3265,13 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
     plans = _plan_sources(scan_mode, option, function_modes, functions,
                           ScanGrid(shape, x_range, y_range), value_type,
                           settings, custom_function, device_function)
-    if csv_path and stage_csv_path and Path(csv_path).resolve()==Path(stage_csv_path).resolve():
-        raise ValueError("비교표와 단계 기록은 서로 다른 파일로 저장하세요.")
+    _check_refit(fmax_refit,compare_refit)
+    paths=[Path(p).resolve() for p in (csv_path,stage_csv_path,refit_csv_path) if p]
+    if len(paths)!=len(set(paths)):
+        raise ValueError("비교표, 단계 기록, 재학습 표는 서로 다른 파일로 저장하세요.")
+    if refit_csv_path and not compare_refit:
+        raise ValueError("재학습 표를 저장할 때는 COMPARE_REFIT=True로 지정하세요.")
+    refit_rows=[]
     # 순수 측정은 정답 함수 없이 먼저 수행합니다. 검증에도 독립된 모델을 학습합니다.
     all_runs = {}
     comparison, stage_log = [], []
@@ -3139,8 +3289,17 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
                 roughness_guard=roughness_guard,rbf_configs=rbf_configs,x_range=x_range,y_range=y_range,
                 settings=settings,energy_fraction=energy_fraction,_sources=sources,
                 fmax_mode=fmax_mode,fmax_budget=fmax_budget,
+                fmax_refit=fmax_refit,_compare_refit=compare_refit,
                 compute_k10=compute_k10)
         all_runs[mode]=group
+        if compare_refit:
+            for number in options:
+                same=[models[m][number] for policies in group.values() for models in policies.values()
+                      for m in models]
+                basis=next((s for s in same if s["grid_k10"]),same[0])
+                for s in same:
+                    refit_rows.extend(_compare_refits(s,basis,compute_k10))
+                    s.pop("_before_refit",None)
         for c,policies in group.items():
             for p,models in policies.items():
                 for row in comparison_rows(models):
@@ -3165,7 +3324,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
                 same_prediction=bool(np.allclose(item["prediction"],other["prediction"],rtol=1e-9,atol=1e-12))))
     comparison.sort(key=lambda r:(r["scan_mode"],r["option"],r["model"],r["threshold_policy"],r["center_mode"]))
     stage_log.sort(key=lambda r:(r["scan_mode"],r["option"],r["model"],r["threshold_policy"],r["center_mode"],r["stage"]))
-    for path,rows in ((csv_path,comparison),(stage_csv_path,stage_log)):
+    refit_rows.sort(key=lambda r:(r["scan_mode"],r["option"],r["model"],r["center"],r["policy"],r["fmax_refit"]))
+    for path,rows in ((csv_path,comparison),(stage_csv_path,stage_log),(refit_csv_path,refit_rows)):
         if path:
             Path(path).parent.mkdir(parents=True,exist_ok=True)
             save_comparison(rows,path)
@@ -3175,7 +3335,7 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
         for mode,c,p,m,n,item in iter_scans(all_runs):
             name=f"mode{mode}_function{n}_model{m}_center{c}_policy{p}.npz"
             _save_arrays(item,dest/name)
-    return dict(experiments=all_runs,comparison=comparison,stage_log=stage_log,mode_checks=checks,
+    return dict(experiments=all_runs,comparison=comparison,refit_comparison=refit_rows,stage_log=stage_log,mode_checks=checks,
                 plan={mode:list(sources) for mode,sources in plans.items()})
 
 
@@ -3189,6 +3349,7 @@ def run_configured(**overrides):
         phase_correction=PHASE_CORRECTION,rbf_configs=RBF_MEMBERS,dynamic_rate=DYNAMIC_RATE,
         target_ratio=TARGET_RATIO,threshold_cost=THRESHOLD_COST,roughness_guard=ROUGHNESS_GUARD,
         center_check=CENTER_CHECK,pilot_fraction=PILOT_FRACTION,rbf_pilot_tuning=RBF_PILOT_TUNING,
+        fmax_refit=FMAX_REFIT,compare_refit=COMPARE_REFIT,refit_csv_path=REFIT_CSV_PATH,
         energy_fraction=ENERGY_FRACTION,fmax_mode=FMAX_MODE,fmax_budget=FMAX_BUDGET,
         settings=antenna_settings(),custom_function=CUSTOM_FUNCTION,device_function=DEVICE_FUNCTION,
         compute_k10=PREDICT_K10,verbose=VERBOSE,csv_path=CSV_PATH,stage_csv_path=STAGE_CSV_PATH,
@@ -3726,6 +3887,8 @@ def main():
     parser.add_argument("--shape",nargs=2,type=int,metavar=("NY","NX"),default=GRID_SHAPE)
     parser.add_argument("--center-mode",type=int,choices=(0,1,2),default=CENTER_MODE)
     parser.add_argument("--threshold-policy",type=int,choices=(0,1,2),default=THRESHOLD_POLICY)
+    parser.add_argument("--fmax-refit",type=int,choices=(0,1,2),default=FMAX_REFIT)
+    parser.add_argument("--compare-refit",action=argparse.BooleanOptionalAction,default=COMPARE_REFIT)
     parser.add_argument("--fmax-mode",type=int,choices=(0,1,2),default=FMAX_MODE)
     parser.add_argument("--fmax-budget",type=int,default=FMAX_BUDGET)
     parser.add_argument("--energy-fraction",type=float,default=ENERGY_FRACTION,help="f_max의 누적 에너지 비율 (0 초과 1 이하)")
@@ -3733,7 +3896,7 @@ def main():
     parser.add_argument("--error-vs-sigma",action=argparse.BooleanOptionalAction,default=SHOW_ERROR_VS_SIGMA,
                         help="정답 검증의 미측정점 오차와 앙상블 표준편차 그림 저장")
     parser.add_argument("--tune-rbf",action=argparse.BooleanOptionalAction,default=RBF_PILOT_TUNING)
-    parser.add_argument("--output",type=Path,default=Path("results_refined"))
+    parser.add_argument("--output",type=Path,default=Path("results_retrain"))
     args=parser.parse_args()
     args.output.mkdir(parents=True,exist_ok=True)
     option=args.option[0] if isinstance(args.option,list) and len(args.option)==1 else args.option
@@ -3752,20 +3915,31 @@ def main():
                 modes[n] = mode
     except ValueError:
         parser.error("함수 번호와 모드를 확인하세요. 예시 --option 1 2 3 --function-modes 1=1 2=2 3=0")
-    report=run_configured(fmax_mode=args.fmax_mode,fmax_budget=args.fmax_budget,
+    report=run_configured(fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
+           refit_csv_path=(REFIT_CSV_PATH or args.output/"refit_comparison.csv") if args.compare_refit else None,
+           fmax_mode=args.fmax_mode,fmax_budget=args.fmax_budget,
            energy_fraction=args.energy_fraction,scan_mode=args.scan_mode,function_modes=modes,regression_model=args.model,option=option,
            scan_order=args.scan_order,order_scope=args.order_scope,scan_center=args.scan_center,turn_spacing=args.turn_spacing,
            value_type=args.value_type,shape=args.shape,center_mode=args.center_mode,
            threshold_policy=args.threshold_policy,rbf_pilot_tuning=args.tune_rbf,
            csv_path=CSV_PATH or args.output/"comparison.csv",stage_csv_path=STAGE_CSV_PATH or args.output/"stages.csv",
            data_dir=DATA_DIR or args.output/"data")
+    if report["refit_comparison"]:
+        print("\n재학습 비교 · 공통 k=10")
+        for rec in report["refit_comparison"]:
+            err = [f"{k}={rec[k]:.6g}" for k in ("common_amplitude_rmse","common_phase_rmse_rad","common_value_rmse")
+                   if rec[k] is not None]
+            rate=rec["common_avoidance_pct"]
+            print(rec["scan_mode"],rec["option"],rec["model"],rec["fmax_refit"],rec["applied"],
+                  rec["measured"],"점",f"{rate:.2f}%" if rate is not None else "—",
+                  *err,f"{rec['compute_s']:.3f}초")
     print("\n공통 k=10 격자 기준")
     for r in report["comparison"]:
         a=r["common_avoidance_pct"]
         pct=f"{a:.2f}%" if a is not None else "산출 불가"
         print(r["scan_name"], r["option"], r["model"], r["center"], r["policy"], r["measured"],"점",pct,
               f"{r['compute_s']:.3f}초")
-        print(f"  회귀 {r['n_fit']}점 + 주파수 점검 {r['n_fmax_extra']}점 | 기존 선형 {r['fmax_before']} | {r['fmax_status']}")
+        print(f"  기존 {r['n_fit']}점 + 주파수 점검 {r['n_fmax_extra']}점 | 최종 학습 {r['n_train_final']}점 | 기존 선형 {r['fmax_before']} | {r['fmax_status']}")
         print("  "+_format_fmax(r["own_fmax"],r["truth_fmax"],r["fmax_unit"],r["energy_fraction"],
                                  r["scan_mode"]==1,r["frequency_note"],r["truth_frequency_note"]))
         if r["scan_mode"]==1:
