@@ -1,53 +1,218 @@
-# 7단계 적응형 KNN 측정
+# Seven-stage adaptive grid scanning
 
-## 노트북에서 시작하기
+Estimate a real or complex field from a subset of points on a two-dimensional grid. **Multi-KNN** and **Multi-RBF** use the spread of their predictions to help decide where to measure next. After stage 7, the program estimates the effective maximum spatial frequency, `f_max`, and can reuse the extra frequency measurements to refit the model.
 
-Python 3.10 이상을 사용합니다. NumPy, SciPy, Matplotlib이 설치된 Jupyter에서 `adaptive_scan.ipynb` 한 파일만 열어도 실행됩니다. 필요한 경우 노트북의 새 셀에서 `%pip install numpy scipy matplotlib`를 실행하고 커널을 다시 시작하세요.
+- Open [the Jupyter notebook](scan_7stage_retrain.ipynb) to configure a scan, inspect maps and compare errors.
+- Use [the Python script](scan_7stage_retrain.py) for repeatable command-line runs or import it into another program.
 
-첫 코드 셀을 변경한 뒤 **모두 실행**을 선택하세요. 저장된 그림은 기본 설정으로 실행한 예입니다.
+Both entry points can run the built-in examples without an instrument.
 
-| 설정 | 의미 |
-|---|---|
-| `SCAN_MODE = 1` | 7단계가 끝난 뒤 미측정 위치의 정답을 추가 계산해 오차를 분석합니다. |
-| `SCAN_MODE = 2` | 적응형 알고리즘이 선택한 위치에서만 값을 얻습니다. 전체 정답과 오차 통계는 생성하지 않습니다. |
-| `OPTION = 0` | 내장 함수 1~4번을 순서대로 실행합니다. |
-| `OPTION = 3` | 단일 다이폴 모델을 실행합니다. |
-| `OPTION = [2, 4]` | 평면 배열과 직사각형 개구면 모델을 실행합니다. |
-| `OPTION = [1, 2, 3, 4, 5]` | 사용자 함수까지 포함합니다. 5번의 기본값은 예시 함수입니다. |
-| `VALUE_TYPE` | `"real"` 또는 `"complex"`를 지정합니다. |
-| `SHOW_PLOTS = False` | 그래프 생성을 생략합니다. |
-| `PREDICT_K10 = False` | 비교 격자에 대한 추가 예측을 생략하고 비교 통계는 유지합니다. |
+[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
 
-1번은 원형 단차, 간섭무늬, 결함, 잡음을 포함한 합성 신호입니다. 미측정 신호를 미리 계산하지 않도록 좌표별 시드와 고정된 진폭 변환을 사용합니다. 원본의 전체 격자 최솟값 및 최댓값 기반 정규화와는 결과가 달라질 수 있습니다. 2~4번의 실수 출력은 전기장 진폭(V/m), 복소수 출력은 복소 전기장입니다. 위치 단위는 m입니다.
+## Quick start
 
-5번은 두 번째 코드 셀에서 `CUSTOM_FUNCTION`에 한 점을 읽는 함수 이름을 지정합니다. **실제 장비는 반드시 순수 측정 모드에서만 호출하세요.** 정답 검증 모드에서는 측정 횟수와 검증용 추가 계산 횟수의 합이 전체 격자점 수가 됩니다. 검증에는 같은 위치에서 항상 같은 값을 반환하는 모의 함수를 사용하세요. `OPTION = 0`은 사용자 함수나 장비를 호출하지 않습니다.
-
-## 결과 확인
-
-- `results[n]`은 n번 함수의 결과, `summaries[n]`은 요약입니다. 여러 번호를 선택하면 번호 순서대로 비교표와 그래프를 표시합니다.
-- `result`, `summary`, `mask`, `prediction`, `history` 등은 첫 번째로 선택된 함수의 결과입니다.
-- `prediction`은 전체 격자에 대한 KNN 회귀 평균입니다. `reconstruction`은 측정한 위치에 측정값을 다시 채운 최종 복원입니다.
-- `final_grid["avoidance_ratio"]`는 입력 격자 기준 회피율입니다. `grid_k10["avoidance_ratio"]`는 측정값에서 추정한 주파수로 정한 비교 격자 기준입니다. 비교 기준보다 측정 수가 많으면 음수가 될 수 있습니다.
-- `n_reference_extra`는 오차 검증에만 사용한 추가 계산 수이며, 적응형 측정 수 `n_measured` 및 회피율 산정에서 제외합니다.
-- 정답 검증 시 `ensemble_rmse`는 전체 격자, `unmeasured_rmse`는 미측정 위치의 회귀 평균 오차입니다. `summaries[n]["stage_rmse"]`는 각 단계 복원 맵의 RMSE입니다. 진폭이 0이면 위상 통계에서 제외하고 위상차를 주기 경계에 맞춥니다.
-
-## Python 모듈 사용
-
-압축을 풀고 네 개의 Python 파일을 같은 폴더에 둡니다. 노트북과 같은 임계값을 쓰려면 `var_threshold=4.5e-3`을 지정하세요. Python 모듈의 기존 기본 임계값은 `4.5e-4`입니다.
-
-```python
-from adaptive_scan import run_selected, scan_summary
-
-results = run_selected(1, [2, 4], "complex", (129, 257), var_threshold=4.5e-3)
-print(scan_summary(results[2]))
-pure = run_selected(2, 5, "real", (129, 257), custom_function=lambda x, y: x + 2*y)
-print(pure[5]["n_measured"])
-```
-
-명령행에서 내장 함수를 실행할 수도 있습니다. 직접 입력한 번호별로 결과 폴더가 분리됩니다. CSV 재분석과 세션 저장·재개가 필요한 경우 기존 `measurement_driver.py`의 사용 예시를 참고하세요.
+Use Python 3.10 or later. Open a terminal or Anaconda Prompt in the folder containing the program files.
 
 ```bash
-python adaptive_scan.py --scan-mode 1 --option 2 4 --mode complex --shape 129 257 --threshold 0.0045
-python adaptive_scan.py --scan-mode 2 --option 0 --mode real --shape 129 257 --threshold 0.0045
-python -m unittest -v test_adaptive_scan
+python -m pip install numpy scipy matplotlib
+python scan_7stage_retrain.py --shape 65 65 --no-plots --output demo
 ```
+
+Open `demo/comparison.csv` for the two model results. The example also produces 14 stage records, five refit comparisons and two NPZ files. This small grid is an installation check. Use a larger grid to evaluate narrow defects.
+
+### Run the notebook
+
+```bash
+python -m pip install jupyterlab
+jupyter lab
+```
+
+Open `scan_7stage_retrain.ipynb`, edit the **first code cell**, then choose **Run All Cells**. The notebook contains its own implementation. Changes to the Python script do not automatically update notebook cells.
+
+| Setting | Notebook example | Python script defaults |
+|---|---|---|
+| Function | 13 · Multiscale defects | 10 · Diagonal crack and pinholes |
+| Model | Multi-KNN | Compare both models |
+| Visit order | Concentric rings | Original order |
+| Grid for the example above | 513 × 513 | 513 × 513 |
+| Signal | Complex | Complex |
+
+**Check `SCAN_MODE` before running.** The Windows notebook was saved in measurement-only mode (`2`). The Python script and the distributed validation example use `1`. The first code cell determines how the next notebook run behaves.
+
+To display ground truth, predicted fields, absolute errors and RMSE for function 13, set these values in the first code cell.
+
+```python
+OPTION = 13
+SCAN_MODE = 1
+FUNCTION_MODES = {}
+REGRESSION_MODEL = 1
+VALUE_TYPE = "complex"
+SCAN_ORDER = 1
+PREDICT_K10 = True
+SHOW_PLOTS = True
+SHOW_ERROR_VS_SIGMA = True
+```
+
+**Notebook grid overrides.** Selecting the single ID `10` sets `GRID_SHAPE = (713, 713)`. Selecting `11` sets it to `(743, 743)`. Edit the corresponding conditional assignment to change that size. A list such as `[10, 11]` uses the shared grid. In the script, use `--shape NY NX` to set the grid explicitly.
+
+## Choose a scan
+
+| Setting | `0` | `1` | `2` |
+|---|---|---|---|
+| `SCAN_MODE` | Both modes where a reference exists | Validation | Measurement only |
+| `REGRESSION_MODEL` | Compare both models | Multi-KNN | Multi-RBF |
+| `CENTER_MODE` | Compare both methods | Batch | Adaptive |
+| `THRESHOLD_POLICY` | Compare both policies | Fixed initial threshold | Dynamic threshold |
+| `SCAN_ORDER` | Original order | Concentric rings | Spiral |
+
+**Validation** uses the reference after acquisition and model selection. **Measurement only** reads selected points and produces predictions without requesting ground truth. Reference-based RMSE and error maps are unavailable in this mode. Initial cross-validation and errors at newly measured points can still guide the scan.
+
+Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 without a reference. These overrides take priority over `SCAN_MODE`. Clear them with `FUNCTION_MODES = {}` when switching all functions together.
+
+### Function IDs
+
+Set `OPTION` to one ID, a list such as `[2, 3, 4]`, or `"all"`. The legacy value `0` runs only functions 1–4. **`"all"` includes any registered instruments.**
+
+| ID | Source | What to inspect |
+|---:|---|---|
+| 1 | Synthetic signal | Circular step, fringes, local defects and noise |
+| 2 | Planar antenna array | Beam shape and sidelobes |
+| 3 | Single dipole antenna | Spatial decay and curved phase |
+| 4 | Rectangular aperture antenna | Diffraction and field minima |
+| 5 | User-defined function | Linear example or a custom source |
+| 6 | Two-plane-wave interference | Fringe spacing and contrast |
+| 7 | Rectangular waveguide, TE₁₀ | Transverse field profile |
+| 8 | Focused circular aperture | Narrow focal spot |
+| 9 | Planar array with feed errors | Changes relative to function 2 |
+| 10 | Diagonal crack and two pinholes | Small features missed by a coarse scan |
+| 11 | Localized spatial chirp | Spatial frequency that varies across the field |
+| 12 | Phase vortex pair | Phase wrapping near amplitude nulls |
+| 13 | Multiscale defects | Peaks and depressions of different widths |
+
+`VALUE_TYPE = "complex"` provides amplitude and phase. Use `"real"` for a single scalar. The electric-field examples use meters and V/m. Their real-valued output is the field magnitude.
+
+### Command-line examples
+
+Run Multi-RBF in measurement-only mode using a built-in source. Cubic interpolation uses the seven-stage measurements without extra frequency probes.
+
+```bash
+python scan_7stage_retrain.py --option 13 --scan-mode 2 --model 2 --shape 65 65 --fmax-mode 1 --no-compare-refit --no-plots --output pure
+```
+
+Compare both models on the same 513 × 513 input grid for function 10. Save figures and refit comparisons in a separate folder.
+
+```bash
+python scan_7stage_retrain.py --option 10 --scan-mode 1 --model 0 --shape 513 513 --fmax-mode 2 --fmax-refit 2 --compare-refit --plots --output crack
+```
+
+Run `python scan_7stage_retrain.py --help` for all flags. Choose a fresh output folder for each experiment you want to keep.
+
+## How the scan selects points
+
+1. **Stage 1** measures a coarse grid. With `PHASE_CORRECTION = 4`, the program selects a phase model from the initial complex readings. Options `0` through `3` select no correction, a plane wave, a spherical wave or a quadratic phase model.
+2. **Stage 2** checks cell centers when `CENTER_CHECK = True`. Batch mode reads all centers. Adaptive mode starts with a pilot sample controlled by `PILOT_FRACTION` and uses the observed errors to decide which other centers to read.
+3. **Stages 3–7** refine the scan using ensemble variance and local signal variation. `VAR_THRESHOLD = "auto"` calibrates the initial threshold for each model. The dynamic policy updates it using errors observed at newly measured points.
+
+`ORDER_SCOPE = "all"` orders every batch. `"centers"` limits reordering to cell centers. `SHOW_ROUTE = True` compares paths over the same coordinates without taking new measurements. A time-varying signal can give different readings when the visit order changes.
+
+## Frequency estimation and refitting
+
+`FMAX_MODE` controls extra measurements. `FMAX_REFIT` controls how the regression model uses them. **To prevent extra instrument readings after stage 7, set `FMAX_MODE` to 0 or 1.** Turning off refitting alone still allows frequency probes.
+
+| Value | `FMAX_MODE` | `FMAX_REFIT` |
+|---:|---|---|
+| 0 | Linear interpolation from existing readings | Keep the seven-stage model |
+| 1 | Cubic interpolation from existing readings | Refit using all readings and the original model settings |
+| 2 | Check cubic interpolation at new locations and refine if needed | Use an adaptive Multi-RBF refit when eligible, otherwise use option 1 |
+
+With `FMAX_MODE = 2`, the program checks up to 128 new locations. A weighted relative error above 5% triggers further sampling in high-contrast regions and coverage gaps. The total number of probes per configuration, including the initial checks, cannot exceed the smallest of `FMAX_BUDGET` (2,048 by default), `ceil(0.01 × ny × nx)` and the remaining unmeasured points.
+
+Multi-RBF uses multiple Gaussian widths when the check error exceeds 5% and the initial stride is at least 4. Multi-KNN uses the same refit for options 1 and 2. With no extra readings, the program skips refitting.
+
+`COMPARE_REFIT = True` evaluates alternative fits on the same observations. It adds computation without additional instrument calls. Compare `fmax_refit` with `refit_kind` to see which option the program requested and which it applied. To evaluate only the selected fit, set `COMPARE_REFIT = False` and `REFIT_CSV_PATH = None`.
+
+## Read the results
+
+The command line writes to `results_retrain/` unless you specify `--output`. Notebook results remain in memory unless you set export paths. Use distinct filenames for the three CSV tables.
+
+| Output | Notebook setting | Contents |
+|---|---|---|
+| `comparison.csv` | `CSV_PATH` | Selected result for each scan configuration |
+| `stages.csv` | `STAGE_CSV_PATH` | New measurements, cumulative counts and thresholds by stage |
+| `refit_comparison.csv` | `REFIT_CSV_PATH` | Paired refit results when comparisons are enabled |
+| `data/*.npz` | `DATA_DIR` | Coordinates, measured mask, readings, predictions and reconstruction |
+| `mode_checks.csv` | `mode_checks` in memory | Agreement between modes for the same function |
+| PNG figures | `SHOW_PLOTS` | Paths, frequency diagnostics, field maps and available validation plots |
+
+In the notebook, Section 3 contains the tables. Section 4 shows the final grid above the model's own `k=10` grid. Validation puts ground truth, prediction and absolute error side by side, with separate figures for amplitude and phase. Section 5 compares absolute error with ensemble spread at unmeasured points.
+
+### Which numbers should I compare?
+
+- **Across models**, use `common_*` columns. The first valid comparison grid for a function supplies the same physical coordinates to the other configurations. The `own_*` columns use each model's individual grid.
+- **On the input grid**, use `final_*`. The refit table also reports `unmeasured_*` errors on locations the scan skipped. Different models may skip different points.
+- **For prediction accuracy**, use `prediction`, the ensemble mean. The `reconstruction` array replaces predictions with readings at sampled locations.
+- **For phase**, RMSE uses the shortest angular difference in radians and excludes zero-amplitude cases. Amplitude RMSE has the same units as the measured amplitude.
+- **For runtime**, `compute_s` in the refit table includes the shared scan computation, the selected refit and the common-grid prediction. Acquisition, reference scoring and plotting are excluded. Adding all rows would count shared work more than once.
+
+The frequency estimate uses a 2D Hann window and the radial FFT energy after mean removal. The default `ENERGY_FRACTION = 0.99` retains 99% of the non-DC energy. A constant field may have no usable `f_max`. Features missed by every probe can lead to underestimation.
+
+For an axis of length `L`, the comparison grid has `ceil(2 × k × L × f_max) + 1` points including both endpoints. Here `k = 10` is the oversampling factor.
+
+**Measurement avoidance (%) = 100 × (1 − measured points / reference grid points).** Include frequency probes in the measured count. Refitting alone leaves that count unchanged. Avoidance can be negative when the reference grid has fewer points than the scan measured.
+
+### Worked example from function 13
+
+A Multi-KNN validation run used 17,696 points from the seven stages and 128 frequency probes. The same 17,824 readings gave **93.23% avoidance** against the 513 × 513 final grid and **77.59%** against the 282 × 282 comparison grid. Only the denominator changed.
+
+| Fit on the common k=10 grid | Training points | Amplitude RMSE | Phase RMSE (rad) |
+|---|---:|---:|---:|
+| Before refitting | 17,696 | 0.003851 | 0.029163 |
+| After reusing the probes | 17,824 | 0.003679 | 0.027168 |
+
+Both errors decreased in this example. Check the paired results for each signal because a refit can also increase error.
+
+## Use the Python API
+
+Importing the module does not start a scan. `run_configured()` uses the script's settings and accepts overrides for the current run.
+
+```python
+import scan_7stage_retrain as scan
+
+report = scan.run_configured(
+    option=10, shape=(65, 65), scan_mode=1, regression_model=0,
+    fmax_mode=2, fmax_refit=2, compare_refit=True,
+)
+for row in report["refit_comparison"]:
+    print(row["model"], row["applied"], row["common_avoidance_pct"],
+          row["common_amplitude_rmse"], row["common_phase_rmse_rad"])
+```
+
+After the function 13 notebook validation example, inspect the stored results without another scan.
+
+```python
+r = get_result(13, mode=1, model=1)
+print(r["n_fit"], r["n_fmax_extra"], r["n_train_final"])
+print(format_fmax_stats(r))
+show_error_vs_sigma(number=13, model=1)
+```
+
+## Connect a measurement device
+
+Start with one device and one model. Set `OPTION = 101`, `SCAN_MODE = 2`, `FUNCTION_MODES = {}`, `REGRESSION_MODEL = 2`, `VALUE_TYPE = "complex"` and `FMAX_MODE = 1` in the notebook. Check the scan ranges and coordinate units before enabling hardware.
+
+Define your instrument's `read_xy(x, y)` callback first. In the registration cell, add this line **after** `FUNCTIONS = {}`.
+
+```python
+FUNCTIONS[101] = {"name": "Probe A", "measure": read_xy}
+```
+
+The callback receives physical coordinates in `(x, y)` order and returns one finite scalar. The grid shape uses `(ny, nx)` order. For amplitude and phase in radians, return `amplitude * np.exp(1j * phase_rad)`. Convert degrees with `np.deg2rad`.
+
+Register hardware under `"measure"`. A bare callable represents a simulation and may be evaluated over the entire grid. To validate against an independent reference, add `"truth": reference_xy` to the same dictionary. Within a run, the program reuses readings for the same function ID and coordinate. Run separate scans if the field changes over time.
+
+## Troubleshooting
+
+- **Missing RMSE or error plots.** Check `SCAN_MODE = 1`, the function's reference, and any `FUNCTION_MODES` override. Enable `PREDICT_K10`, `SHOW_PLOTS` and `SHOW_ERROR_VS_SIGMA`, then rerun the notebook from the top.
+- **No new frequency readings.** Check `FMAX_MODE`, `FMAX_BUDGET` and the number of unmeasured locations. A low check error stops further refinement.
+- **Missing packages in Jupyter.** Run `%pip install numpy scipy matplotlib` in the active kernel, restart it and rerun all cells.
+- **High memory use.** Select one function and one model first. Reduce the input grid and set `SHOW_PLOTS = False` while checking the configuration.
