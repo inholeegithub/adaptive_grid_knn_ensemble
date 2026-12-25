@@ -2,20 +2,38 @@
 
 python scan_7stage_retrain.py --scan-order 2 --option all --scan-mode 0 --model 0
 python scan_7stage_retrain.py --option 1 2 3 --function-modes 1=1 2=2 3=0 --shape 65 65
-python scan_7stage_retrain.py --scan-mode 2 --model 2 --option 5
+python scan_7stage_retrain.py --scan-mode 2 --model 2 --option 13
 Register instruments under "measure" in FUNCTIONS. See scan_7stage_retrain.ipynb for examples.
 Importing this module does not start a scan. Call run_configured or run_all to begin.
 """
 from __future__ import annotations
 # 1. Inputs and scan modes
-OPTION = 10                  # One ID, a list of IDs, "all" including custom functions, or 0 for IDs 1-4
-# OPTION = [2, 3, 4, 6, 7, 8, 9]   # All electric field models
-# OPTION = [1, 10, 11, 12, 13]     # All synthetic test signals
-# OPTION = [2, 9]                  # Compare the ideal array with an array with feed errors
+OPTION = 2                   # One ID, a list of IDs, "all" including custom functions, or 0 for IDs 1-5
+# OPTION = [6, 7, 8, 9, 10, 11, 12]   # All electric field models
+# OPTION = [1, 2, 3, 4, 5]     # All synthetic test signals
+# OPTION = [6, 12]                  # Compare the ideal array with an array with feed errors
 SCAN_MODE = 1                # 0 both where available / 1 validation / 2 measurement only
 FUNCTION_MODES = {}          # Per-function overrides, e.g. {1: 1, 2: 2, 3: 0, 4: 1, 5: 2}
 VALUE_TYPE = "complex"       # "real" for a scalar or "complex" for amplitude and phase
-GRID_SHAPE = (513, 513)      # (rows, columns). Try (65, 65) for a quick test.
+# Approximate k=20 on [0,1] x [0,1]. Sizes include both endpoints.
+# Columns are real and complex. Each value is ceil(40 * historical f99) + 1.
+K20_SIDES = {
+    1: (948, 915),
+    2: (1700, 1359),
+    3: (796, 1479),
+    4: (410, 165),
+    5: (554, 563),
+    6: (243, 240),
+    7: (90, 233),
+    8: (145, 200),
+    9: (559, 204),
+    10: (90, 233),
+    11: (179, 215),
+    12: (243, 243),
+    13: (90, 90),
+}
+GRID_SHAPE = "k20"            # One grid per function. A (ny,nx) pair selects a manual grid.
+
 X_RANGE = (0.0, 1.0)
 Y_RANGE = (0.0, 1.0)
 INITIAL_STRIDE = None        # None for automatic spacing or a positive integer stride
@@ -54,11 +72,26 @@ COMPARE_REFIT = True         # Compare errors and costs for all refit options us
 REFIT_CSV_PATH = None        # Set a path such as "refit_comparison.csv" to save the comparison table.
 FMAX_MODE = 2                # 0 linear interpolation / 1 cubic without extra measurements / 2 adaptive frequency probes
 SHOW_FMAX_DIAGNOSTICS = True # Plot measurement locations and residual energy versus frequency.
-FMAX_BUDGET = 2048           # Maximum extra readings per configuration, also capped at ceil(1% of all grid points)
+# The reference is unknown until the scan finishes. Recheck both denominators afterwards.
+JOINT_CONTROL = True        # Combine spectral convergence and out-of-sample errors in adaptive mode.
+JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
+BUDGET_CONTROL = True       # False restores the original acquisition and prediction path
+MIN_AVOIDANCE = .50
+TARGET_AVOIDANCE = .60
+PROBE_RESERVE = .10
+INITIAL_LIMIT = 100
+EARLY_STOPPING = True
+FMAX_REL_TOL = .02
+NRMSE_TARGET = .01
+IMPROVEMENT_TOL = .01
+PATIENCE = 2
+FMAX_ERROR_LIMIT = .05
+UNSEEN_TARGET = .02
+FMAX_BUDGET = 2048           # Maximum check probes per configuration (legacy mode also caps at 1%)
 ENERGY_FRACTION = 0.99       # Cumulative energy fraction for measured and ground-truth f_max, in (0, 1]
 PREDICT_K10 = True           # Predict on the k=10 grid and compute its RMSE when ground truth is available.
 SHOW_PLOTS = True            # Plot measured points, thresholds, predictions and validation results for both grids.
-PLOT_OPTIONS = None          # None for all selected functions or [4] for function 4 only
+PLOT_OPTIONS = None          # None for all selected functions or [8] for function 8 only
 SHOW_ERROR_VS_SIGMA = True   # Compare absolute error with ensemble spread at unmeasured final-grid points in validation mode.
 DETAIL_ANALYSIS = False       # Also plot stage-by-stage reconstructions and reconstruction errors.
 CSV_PATH = None              # Example path "scan_comparison.csv"
@@ -67,7 +100,7 @@ DATA_DIR = None              # Save measurements and predictions per configurati
 VERBOSE = False              # Set to False to suppress progress messages for individual stages.
 
 
-# Example formula for function 5. Available in both validation and measurement-only modes.
+# Example formula for function 13. Available in both validation and measurement-only modes.
 def example_function(x, y, value_type=None):
     kind = VALUE_TYPE if value_type is None else value_type
     return x + 2*y if kind == "real" else complex(x + 2*y, x - y)
@@ -91,42 +124,42 @@ FUNCTIONS = {}
 # FUNCTIONS[103] = {"name": "Instrument B", "measure": sensor_b, "truth": ref_b}  # Separate ground truth
 
 
-# Functions 2-4 and 6-9 use a source plane at z=0 and scan points (x, y, SCAN_Z_M) in meters.
+# Functions 6–12 use a source plane at z=0 and scan points (x, y, SCAN_Z_M) in meters.
 FREQUENCY_HZ = 2.45e9         # Transmit frequency (Hz)
 SCAN_Z_M = 0.50               # Perpendicular distance from the antenna to the scan plane (m)
 
-# Functions 2 and 9 use a planar array with individually phased elements.
+# Functions 6 and 12 use a planar array with individually phased elements.
 ARRAY_SHAPE = (8, 8)          # Element counts (rows along y, columns along x)
 ARRAY_CENTER_M = (0.5, 0.5)   # Array center (x, y)
 SPACING_LAMBDA = 0.5          # Element spacing in wavelengths
 STEER_DEG = (0.0, 0.0)        # Steering angles (polar angle from +z, azimuth from +x toward +y)
 ELEMENT_MOMENT_AM = 2.0e-5    # Current moment per element I0 * length (A m)
 
-# Function 3 uses a single y-directed dipole in free space.
+# Function 7 uses a single y-directed dipole in free space.
 DIPOLE_CENTER_M = (0.5, 0.5)  # Dipole position (x, y)
 DIPOLE_MOMENT_AM = 2.0e-4     # Dipole current moment I0 * length (A m)
 
-# Function 4 uses a uniformly illuminated, y-polarized rectangular aperture with a broadside beam.
+# Function 8 uses a uniformly illuminated, y-polarized rectangular aperture with a broadside beam.
 APERTURE_CENTER_M = (0.5, 0.5) # Aperture center (x, y)
 APERTURE_SIZE_M = (0.30, 0.18) # Aperture width along x and height along y (m)
 APERTURE_FIELD_V_M = 1.0       # Aperture field amplitude (V/m) at zero phase
 
-# Function 6 uses two y-polarized waves in the xz plane with x referenced to APERTURE_CENTER_M[0].
+# Function 9 uses two y-polarized waves in the xz plane with x referenced to APERTURE_CENTER_M[0].
 PLANE_ANGLES_DEG = (-18.0, 32.0)  # Positive angles run from +z toward +x.
 PLANE_FIELDS_V_M = (1.0, 0.82)    # Amplitude of each plane wave (V/m)
 PLANE_PHASE_DEG = 35.0            # Initial phase offset of the second wave (degrees)
 
-# Functions 7 and 8 share the aperture center and amplitude of function 4.
+# Functions 10 and 11 share the aperture center and amplitude of function 8.
 GUIDE_SIZE_M = (0.08636, 0.04318) # Waveguide width a and height b (m)
 DISK_RADIUS_M = 0.20              # Radius of the focused aperture (m)
 FOCUS_M = 0.50                    # Design focal distance from the aperture (m)
 
-# Function 9 modifies the feeds of array 2 using (one-based row, column, amplitude ratio, phase shift in degrees).
-ARRAY_FAULTS = ((2, 5, 0.0, 0.0), (6, 3, 0.55, 70.0))  # Use () to match function 2.
+# Function 12 modifies the feeds of array 6 using (one-based row, column, amplitude ratio, phase shift in degrees).
+ARRAY_FAULTS = ((2, 5, 0.0, 0.0), (6, 3, 0.55, 70.0))  # Use () to match function 6.
 
-# Functions 10-13 use normalized coordinates. Vary each shift by up to +/-0.05 to test other locations.
+# Functions 2–5 use normalized coordinates. Vary each shift by up to +/-0.05 to test other locations.
 TEST_SHIFT_XY = (0.0, 0.0)        # Offset (dx, dy) for all simulated defects and patterns
-DEFECT_SCALE = 1.0                # Defect width multiplier for functions 10 and 13. Smaller defects are harder to detect.
+DEFECT_SCALE = 1.0                # Defect width multiplier for functions 2 and 5. Smaller defects are harder to detect.
 
 
 from math import pi
@@ -397,9 +430,9 @@ def _element_faults(feed, faults):
 
 
 def make_antenna(option, value_type, settings=None):
-    """Return the reader and settings for functions 2-4 and 6-9. Evaluate the field only at requested coordinates."""
-    if not isinstance(option, (int, np.integer)) or option not in (2, 3, 4, 6, 7, 8, 9):
-        raise ValueError("Select electric field function 2, 3, 4, 6, 7, 8 or 9.")
+    """Return the reader and settings for functions 6–12. Evaluate the field only at requested coordinates."""
+    if not isinstance(option, (int, np.integer)) or option not in (6, 7, 8, 9, 10, 11, 12):
+        raise ValueError("Select electric field ID from 6 to 12.")
     if value_type not in ("real", "complex"):
         raise ValueError('Set VALUE_TYPE to "real" or "complex".')
     cfg = DEFAULT_ANTENNA.copy()
@@ -430,7 +463,7 @@ def make_antenna(option, value_type, settings=None):
     beta = 2 * pi / wavelength
     info = dict(frequency_hz=f, z_m=z)
 
-    if option in (2, 9):
+    if option in (6, 12):
         # Element positions and feed phases for the planar array
         shape = cfg["ARRAY_SHAPE"]
         if (not isinstance(shape, (tuple, list)) or len(shape) != 2
@@ -450,45 +483,45 @@ def make_antenna(option, value_type, settings=None):
         feed = (1j * beta * (mu_0 * c0) * moment / (4 * pi)) * np.exp(1j * phase)
         info.update(kind="array", shape=(rows, cols), center_m=center, spacing_m=spacing,
                     steer_deg=steering, moment_am=moment)
-        if option == 9:
+        if option == 12:
             faults = cfg["ARRAY_FAULTS"]
             _element_faults(feed, faults)
             info.update(kind="faulty_array", faults=tuple(map(tuple,faults)), label="Planar array with feed errors",
                         caption=f"{rows} × {cols} array with {len(faults)} feed changes",
                         detail=f"{rows} rows × {cols} columns · {len(faults)} feed changes · steering {steering}°")
-    elif option == 3:
+    elif option == 7:
         # Single infinitesimal dipole along y
         sx, sy = pair("DIPOLE_CENTER_M")
         moment = positive("DIPOLE_MOMENT_AM")
         feed = 1j * beta * (mu_0 * c0) * moment / (4 * pi)
         info.update(kind="dipole", center_m=(sx, sy), moment_am=moment)
-    elif option == 6:
+    elif option == 9:
         cx, cy = pair("APERTURE_CENTER_M")
         angles, amplitudes = pair("PLANE_ANGLES_DEG"), pair("PLANE_FIELDS_V_M")
         phi = cfg["PLANE_PHASE_DEG"]
         if max(map(abs,angles)) >= 90 or min(amplitudes) < 0 or not finite(phi):
-            raise ValueError("Function 6 requires incidence angles strictly between -90 and 90 degrees, nonnegative amplitudes and a finite phase offset.")
+            raise ValueError("Function 9 requires incidence angles strictly between -90 and 90 degrees, nonnegative amplitudes and a finite phase offset.")
         angle = np.deg2rad(angles)
         kx = beta*np.sin(angle)
         feed = np.asarray(amplitudes)*np.exp(1j*(np.deg2rad([0.,phi])-beta*z*np.cos(angle)))
         info.update(kind="plane_pair", center_m=(cx,cy), angles_deg=angles, fields_v_m=amplitudes,
                     phase_deg=float(phi), label="Two-plane-wave interference", caption="Two coherent plane waves",
                     detail=f"Incidence angles {angles}° · amplitudes {amplitudes} V/m · initial phase offset {phi:g}°")
-    elif option == 7:
+    elif option == 10:
         cx, cy = pair("APERTURE_CENTER_M")
         size = pair("GUIDE_SIZE_M")
         a,b = size
         if not a > b > 0:
             raise ValueError("GUIDE_SIZE_M must satisfy width a > height b > 0.")
         if f <= c0/(2*a):
-            raise ValueError(f"For function 7, use a frequency above the TE10 cutoff of {c0/(2*a)/1e9:.6g} GHz.")
+            raise ValueError(f"For function 10, use a frequency above the TE10 cutoff of {c0/(2*a)/1e9:.6g} GHz.")
         amplitude = positive("APERTURE_FIELD_V_M")
         u,v,area = _aperture_nodes(size, wavelength, z)
         area = area * np.cos(pi*u/a)
         info.update(kind="te10",center_m=(cx,cy),size_m=size,field_v_m=amplitude,cutoff_hz=c0/(2*a),
                     label="Rectangular waveguide (TE10)", caption="Open waveguide (TE10)",
                     detail=f"Width {a:g} m · height {b:g} m · peak TE10 amplitude {amplitude:g} V/m")
-    elif option == 8:
+    elif option == 11:
         cx, cy = pair("APERTURE_CENTER_M")
         radius,focus = positive("DISK_RADIUS_M"), positive("FOCUS_M")
         amplitude = positive("APERTURE_FIELD_V_M")
@@ -508,9 +541,9 @@ def make_antenna(option, value_type, settings=None):
 
     def field(x, y):
         # The first axis indexes observation points. The other two index array elements or aperture nodes.
-        if option == 6:
+        if option == 9:
             return np.sum(feed * np.exp(-1j*kx*(x-cx)),axis=(1,2))
-        if option in (4, 7, 8):
+        if option in (8, 10, 11):
             r = np.sqrt((x - cx - u)**2 + (y - cy - v)**2 + z**2)
             kernel = (1 + 1j * beta * r) * np.exp(-1j * beta * r) / r**3
             return amplitude * z / (2 * pi) * np.sum(area * kernel, axis=(1, 2))
@@ -523,7 +556,7 @@ def make_antenna(option, value_type, settings=None):
         return np.sum(feed * np.exp(-1j * beta * r) * projection / r, axis=(1, 2))
 
     # Reduce the observation batch size as the number of elements or quadrature nodes increases.
-    n_sources = area.size if option in (4, 7, 8) else np.size(feed)
+    n_sources = area.size if option in (8, 10, 11) else np.size(feed)
     batch = max(1, 131072 // n_sources)
 
     def evaluate_xy(x, y):
@@ -545,7 +578,7 @@ def make_antenna(option, value_type, settings=None):
 # Both modes use the same function IDs and coordinate system.
 
 def _benchmark_reader(grid, number, value_type, settings):
-    """Normalize physical coordinates and evaluate functions 10-13 only at the requested locations."""
+    """Normalize physical coordinates and evaluate functions 2–5 only at the requested locations."""
     cfg = dict(DEFAULT_ANTENNA)
     if settings is not None:
         unknown = set(settings).difference(cfg)
@@ -570,7 +603,7 @@ def _benchmark_reader(grid, number, value_type, settings):
         def bump(cx, cy, width):
             return np.exp(-0.5 * (((u-cx)/width)**2 + ((v-cy)/width)**2))
 
-        if number == 10:
+        if number == 2:
             # A thin diagonal crack with tapered ends, two distinct pinholes and a smooth background
             along = 0.8*(u-.48) + 0.6*(v-.48)
             across = -0.6*(u-.48) + 0.8*(v-.48)
@@ -578,13 +611,13 @@ def _benchmark_reader(grid, number, value_type, settings):
             spots = .9*bump(.235,.722,.013*scale) + bump(.753,.256,.007*scale)
             amp = .68 + .11*np.sin(tau*u)*np.cos(tau*v) - .46*crack - .47*spots
             phase = tau*(.45*u-.24*v) + 1.5*crack - 1.2*spots
-        elif number == 11:
+        elif number == 3:
             # The local chirp has an instantaneous x frequency of 3 + 20 u cycles per span.
             win = np.exp(-((u-.5)/.48)**8 - ((v-.5)/.235)**4)
             arg = tau*(3*u + 10*u*u + 3*v + 2*(v-.5)**2)
             amp = .50 + .09*np.cos(tau*v) + .36*win*np.cos(arg)
             phase = tau*(.6*v-.15*u) + 1.25*win*np.sin(arg)
-        elif number == 12:
+        elif number == 4:
             # Opposite phase windings with complex values that vanish exactly at both cores
             a = (u-.3125) + 1j*(v-.4375)
             b = (u-.6875) - 1j*(v-.5625)
@@ -607,12 +640,21 @@ def _benchmark_reader(grid, number, value_type, settings):
 
 
 FUNCTION_NAMES = {
-    1: "Synthetic signal", 2: "Planar antenna array", 3: "Single dipole antenna",
-    4: "Rectangular aperture antenna", 5: "User-defined function",
-    6: "Two-plane-wave interference", 7: "Rectangular waveguide (TE10)", 8: "Focused circular aperture", 9: "Planar array with feed errors",
-    10: "Diagonal crack and pinholes", 11: "Localized spatial chirp", 12: "Phase vortex pair", 13: "Multiscale defects",
+    1: 'Synthetic signal',
+    2: 'Diagonal crack and pinholes',
+    3: 'Localized spatial chirp',
+    4: 'Phase vortex pair',
+    5: 'Multiscale defects',
+    6: 'Planar antenna array',
+    7: 'Single dipole antenna',
+    8: 'Rectangular aperture antenna',
+    9: 'Two-plane-wave interference',
+    10: 'Rectangular waveguide (TE10)',
+    11: 'Focused circular aperture',
+    12: 'Planar array with feed errors',
+    13: 'User-defined function',
 }
-BUILTIN_OPTIONS = (1, 2, 3, 4)
+BUILTIN_OPTIONS = (1, 2, 3, 4, 5)
 SCAN_MODES = {1: "Validation", 2: "Measurement only"}
 
 
@@ -624,7 +666,7 @@ from collections.abc import Mapping
 
 
 def selected_options(option, functions=None):
-    """Use 'all' for all registered IDs or 0 for the original built-in functions 1 through 4."""
+    """Use 'all' for all registered IDs or 0 for the original built-in functions 1 through 5."""
     functions = {} if functions is None else functions
     if not isinstance(functions, Mapping) or any(not _integer(n) or n < 1 for n in functions):
         raise ValueError("Each key in FUNCTIONS must be a positive integer ID.")
@@ -671,11 +713,11 @@ def _plan_sources(scan_mode, option, function_modes, functions, grid, value_type
         if not _integer(mode) or mode not in (0, 1, 2):
             raise ValueError(f"Choose mode 0, 1 or 2 for function {n}.")
     if device_function is not None:
-        if options != (5,) or modes.get(5, scan_mode) != 2 or 5 in functions:
-            raise ValueError("DEVICE_FUNCTION requires function 5 alone in measurement-only mode. Use FUNCTIONS for multiple sources.")
+        if options != (13,) or modes.get(13, scan_mode) != 2 or 13 in functions:
+            raise ValueError("DEVICE_FUNCTION requires function 13 alone in measurement-only mode. Use FUNCTIONS for multiple sources.")
         if not callable(device_function):
             raise TypeError("Assign a callable measurement function to DEVICE_FUNCTION.")
-        functions = {**functions, 5: {"name":"Measurement device", "measure":device_function}}
+        functions = {**functions, 13: {"name":"Measurement device", "measure":device_function}}
     if custom_function is None:
         custom_function = lambda x, y: example_function(x, y, value_type)
     plans = {2: {}, 1: {}}
@@ -685,17 +727,16 @@ def _plan_sources(scan_mode, option, function_modes, functions, grid, value_type
         antenna = truth_reader = None
         has_reference = True
         if n not in functions:
-            reader, antenna = make_reader(grid, n, value_type, settings=settings,
+            reader, antenna = make_reader(grid[n] if isinstance(grid,dict) else grid, n, value_type, settings=settings,
                                           custom_function=custom_function)
-            if n == 5 and requested != 1:
-                # Avoid repeated calls to function 5 in measurement-only mode.
+            if n == 13 and requested != 1:
+                # Avoid repeated calls to function 13 in measurement-only mode.
                 pure_reader = _custom_reader(_cached_measure(custom_function), value_type, n)
             else:
                 pure_reader = reader
         else:
             entry = functions[n]
-            if n >= 6:
-                name = f"User-defined function {n}"
+            name = f"User-defined function {n}"
             if callable(entry):
                 # A simulated function can be evaluated on the entire grid.
                 reader = _custom_reader(entry, value_type, n)
@@ -724,7 +765,7 @@ def _plan_sources(scan_mode, option, function_modes, functions, grid, value_type
     return {m: entries for m, entries in plans.items() if entries}
 
 
-def _custom_reader(function, value_type, number=5, role="measurement"):
+def _custom_reader(function, value_type, number=13, role="measurement"):
     """Call the user function once per physical coordinate pair without a preliminary type check."""
     if not callable(function):
         raise ValueError(f"Function {number} requires a callable {role} function.")
@@ -763,9 +804,9 @@ def make_reader(grid, option, value_type, *, settings=None, custom_function=None
             value = synthetic_samples(grid, row, col, mode=value_type)
             return value.item() if value.ndim == 0 else value
         return synthetic, None
-    if option == 5:
+    if option == 13:
         return _custom_reader(custom_function, value_type), None
-    if option in (10, 11, 12, 13):
+    if option in (2, 3, 4, 5):
         return _benchmark_reader(grid, option, value_type, settings)
     return make_antenna(option, value_type, settings)
 
@@ -779,11 +820,11 @@ def read_one(x, y, option=None):
     numbers = selected_options(OPTION if option is None else option, FUNCTIONS)
     if len(numbers) != 1:
         raise ValueError("Specify a single ID, e.g. read_one(x, y, option=3).")
-    if DEVICE_FUNCTION is not None and selected_options(OPTION, FUNCTIONS) != (5,):
-        raise ValueError("Use DEVICE_FUNCTION only for function 5 alone in measurement-only mode.")
+    if DEVICE_FUNCTION is not None and selected_options(OPTION, FUNCTIONS) != (13,):
+        raise ValueError("Use DEVICE_FUNCTION only for function 13 alone in measurement-only mode.")
     n = numbers[0]
     plans = _plan_sources(SCAN_MODE, n, FUNCTION_MODES, FUNCTIONS,
-                          ScanGrid(GRID_SHAPE, X_RANGE, Y_RANGE), VALUE_TYPE,
+                          ScanGrid(k20_shape(n,VALUE_TYPE) if GRID_SHAPE=="k20" else GRID_SHAPE, X_RANGE, Y_RANGE), VALUE_TYPE,
                           antenna_settings(), CUSTOM_FUNCTION, DEVICE_FUNCTION)
     reader = next(iter(plans.values()))[n][0]
     return reader(x, y)
@@ -1778,6 +1819,7 @@ def plot_scan_routes(result, stage=1):
     n_pilot = h["pilot_count"]
     groups = [part for part in (raw[:n_pilot], raw[n_pilot:]) if len(part)]
     groups.extend(h.get("fmax_groups", []))
+    groups = h.get("batches",groups)
     panels = [("Original", 0), ("Concentric rings", 1), ("Spiral", 2)]
     fig, axes = plt.subplots(1,3,figsize=(13.5,5.55), constrained_layout=True)
     for ax, (title, code) in zip(axes, panels):
@@ -1831,13 +1873,577 @@ def plot_scan_routes(result, stage=1):
     return fig
 
 
-def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_stage=None,
+def k20_shape(number, mode):
+    """Read the fixed input table. Never inspect a new reference field to choose the grid."""
+    if number not in K20_SIDES or mode not in MODES:
+        raise ValueError("Supply an explicit (ny,nx) or add the function to K20_SIDES.")
+    side = K20_SIDES[number][int(mode=="complex")]
+    return (side,side)
+
+
+def _relative_error(pred, truth):
+    if truth is None or pred is None or not truth.size:
+        return None
+    norm = np.linalg.norm(truth.ravel())
+    return float(np.linalg.norm((pred-truth).ravel()) / norm) if norm else None
+
+
+def _scan_limit(grid, frequency):
+    if not frequency:
+        return min(grid.nx*grid.ny, INITIAL_LIMIT + 32)
+    total = uniform_grid_stats(frequency, 0, *grid.lengths, k=10)["total"]
+    return min(grid.nx*grid.ny, int((1-TARGET_AVOIDANCE)*total))
+
+
+def _prioritize(coords, count, stats, variance, distance, residual, shape):
+    """Take one top candidate per spatial bin before filling the remaining slots."""
+    if count >= len(coords):
+        return coords
+    if count <= 0:
+        return coords[:0]
+    def scale(field):
+        a = field[tuple(coords.T)]
+        return a / max(float(a.max()), 1.e-30)
+    score = (.30*scale(np.sqrt(np.maximum(variance, 0))) + .20*scale(stats["d4_score"])
+             + .20*scale(stats["fft_score"]) + .15*scale(distance) + .15*scale(residual))
+    order = np.argsort(-score, kind="stable")
+    bins = np.maximum(1, np.rint(np.sqrt(count/np.prod(shape))*np.array(shape)).astype(int))
+    cells = coords[order]*bins//shape
+    _, first = np.unique(cells[:,0]*bins[1]+cells[:,1],return_index=True)
+    rest = np.ones(len(coords),bool)
+    rest[first] = False
+    return coords[order[np.argsort(rest,kind="stable")[:count]]]
+
+
+def _coverage(mask, frequency, lengths, room):
+    """Reserve a regular subgrid for high-order interpolation, using only available slots."""
+    if not frequency:
+        return None, None
+    intervals = np.minimum((np.array(mask.shape)-1)//2,
+                           np.ceil(9*frequency*np.array(lengths[::-1])).astype(int))
+    while min(intervals) >= 6:
+        axes = tuple(np.rint(np.linspace(0,n-1,i+1)).astype(int)
+                     for n,i in zip(mask.shape,intervals))
+        free = np.argwhere(~mask[np.ix_(*axes)])
+        if len(free) <= room:
+            return axes, np.column_stack([a[j] for a,j in zip(axes, free.T)])
+        intervals = (intervals*.9).astype(int)
+    return None, None
+
+
+def _nodes(n, count, bend=0.):
+    t = np.linspace(0., 1., min(n,count))
+    return np.unique(np.rint((n-1)*((1-bend)*t+bend*np.sin(np.pi*t/2)**2)).astype(int))
+
+
+def _mesh(y, x):
+    return np.column_stack((np.repeat(y,len(x)),np.tile(x,len(y))))
+
+
+def _op(nodes, queries, k):
+    from scipy.interpolate import make_interp_spline
+    k = min(k,len(nodes)-1)
+    return make_interp_spline(nodes,np.eye(len(nodes)),k=k if k%2 else k-1)(queries)
+
+
+def _surface(axes, values, degree, power=False):
+    """Build a tensor spline in normalized coordinates, also evaluable at off-grid locations."""
+    def evaluate(shape=None, points=None):
+        if shape is not None:
+            y,x = [np.linspace(0.,1.,n) for n in shape]
+        else:
+            y,x = points.T
+        a,b = [_op(u,q,degree) for u,q in zip(axes,(y,x))]
+        z = (a @ values @ b.T if shape is not None else np.sum((a @ values)*b,axis=1))
+        return np.sqrt(np.maximum(z,0.)) if power else z
+    return evaluate
+
+
+def _line_features(line):
+    # Estimate directional bandwidth, curvature concentration and high frequency noise.
+    z = line if np.iscomplexobj(line) else line**2
+    power = abs(np.fft.fft((z-z.mean())*np.hanning(len(z))))**2
+    f = np.arange(len(z)//2+1)
+    spectrum = power[f]+power[-f]
+    d = abs(np.diff(z,2))
+    crest = d.max()/np.sqrt(np.mean(d*d)) if d.max() else 0.
+    bandwidth = np.searchsorted(spectrum.cumsum(),.99*spectrum.sum())
+    tail = spectrum[int(len(f)*.8):].sum()/max(spectrum.sum(),1.e-30)
+    # Use the same measured profile at two scales. Exclude the main lobe
+    # and its first harmonic from the wider band.
+    start = max(len(f)//2, 2*int(bandwidth)+1)
+    wide = spectrum[start:].sum()/max(spectrum.sum(),1.e-30)
+    return bandwidth,crest,tail,wide
+
+
+def _profile_policy(lines):
+    """Require consistent evidence along both axes, with no additional reads."""
+    bw,crest,tail,wide = np.asarray(lines).T
+    level = 1.e-5
+    broad = (max(min(tail),min(wide))>level and max(bw)>10 and max(crest)<4)
+    # Temper refinement when only the wider band indicates a broad spectrum.
+    weight = float(np.clip(min(tail)/level, .5, 1.))
+    return bool(broad),weight
+
+
+def _fourier_design(nodes, width):
+    # Period 1.5 on a unit interval avoids imposing matching endpoint values.
+    return np.exp((2j*np.pi/1.5)*nodes[:, None]*np.arange(-width, width+1))
+
+
+def _profile_noise(nodes, values):
+    """Residual RMS after fitting a smooth profile, corrected for fitted degrees of freedom."""
+    design = _fourier_design(nodes, 12)
+    coef, _, rank, _ = np.linalg.lstsq(design, values, rcond=None)
+    return np.linalg.norm(values-design@coef)/np.sqrt(len(nodes)-rank)
+
+
+def _smooth_surface(axes, values):
+    """Project a measured rectangle onto smooth modes, then shrink noise singular values."""
+    factors = []
+    for nodes in axes:
+        q, r = np.linalg.qr(_fourier_design(nodes, 10))
+        factors.append((q, np.linalg.inv(r)))
+    (qy, iy), (qx, ix) = factors
+    block = qy.conj().T @ values @ qx.conj()
+    residual = values-qy@block@qx.T
+    sigma = np.linalg.norm(residual)/np.sqrt(values.size-block.size)
+    left, singular, right = np.linalg.svd(block, full_matrices=False)
+    shrunk = np.sqrt(np.maximum(0., singular**2-4*len(singular)*sigma**2))
+    coef = iy @ ((left*shrunk)@right) @ ix.T
+
+    def evaluate(shape=None, points=None):
+        if points is None:
+            y, x = [np.linspace(0., 1., n) for n in shape]
+        else:
+            y, x = points.T
+        a = _fourier_design(y, 10) @ coef
+        b = _fourier_design(x, 10)
+        result = a@b.T if points is None else np.sum(a*b, axis=1)
+        return result if np.iscomplexobj(values) else result.real
+    return evaluate, sigma
+
+
+def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
+                  order, scope, origin, spacing, max_checks, on_stage=None):
+    """Adaptive acquisition using only the grid, measured values and selected ensemble."""
+    from scipy.linalg import qr
+    from scipy.ndimage import zoom
+    shape = grid.shape
+    extent = np.array(shape)-1
+    z = np.full(shape,np.nan,dtype=complex if mode=="complex" else float)
+    mask = np.zeros(shape,bool)
+    origin,spacing = _check_route(grid,order,scope,origin,spacing)
+    history,visits = [],[]
+    # The configured input is approximately twice the target resolution per axis.
+    prior_limit = int((1-TARGET_AVOIDANCE)*np.prod(1+np.ceil(extent/2)))
+    limit = prior_limit
+    checks = max_checks
+    if prior_limit<600 or min(shape)<41 or INITIAL_LIMIT<81 or max_checks<48:
+        raise ValueError("Insufficient grid or budget for joint acquisition.")
+    if not (.5<=MIN_AVOIDANCE<=TARGET_AVOIDANCE<1 and JOINT_ERROR>0 and 0<FMAX_REL_TOL<1):
+        raise ValueError("Invalid joint convergence or budget settings.")
+    times = dict(acquisition=0.,phase=0.,fit=0.,frequency=0.,predict=0.,calibration=0.,feedback=0.)
+    start = perf_counter()
+    stride = max(1,round(min(extent)/8))
+    cmask = _cell_center_mask(grid,stride,True) if scope=="centers" else None
+    previous = None
+    reason = "stage limit"
+    def read(points):
+        rc = points[~mask[tuple(points.T)]]
+        if not len(rc):
+            return
+        if len(rc)>limit-count():
+            raise ValueError("Requested batch exceeds the available budget.")
+        perm,_ = _route_indices(grid,rc,order,origin,spacing,cmask)
+        ordered = rc[perm]
+        tick = perf_counter()
+        values = np.asarray(acquire(stage,ordered))
+        times["acquisition"] += perf_counter()-tick
+        if (values.shape!=(len(rc),) or not np.all(np.isfinite(values))
+                or np.iscomplexobj(values)!=(mode=="complex")):
+            raise ValueError("Check the shape, type and finiteness of measurements.")
+        z[tuple(ordered.T)] = values
+        mask[tuple(ordered.T)] = True
+        batches.append(rc)
+        visits.append(ordered)
+
+    def count():
+        return sum(map(len,visits))
+
+    def lattice(ys,xs):
+        read(_mesh(ys,xs))
+        return z[np.ix_(ys,xs)]
+
+    def probes(size):
+        nonlocal checks
+        size = min(size,checks,limit-count(),mask.size-count())
+        if size<=0:
+            return np.empty((0,2),int)
+        checks -= size
+        # One independent stratified sample and one selected for ensemble disagreement.
+        pool = _frequency_check_points(mask,min(5*size,mask.size-count()))
+        var = model.predict_points(pool)[1]
+        rng = np.random.default_rng(2026+stage)
+        return pool[[part[np.argmax(var[part])] if i%2 else rng.choice(part)
+                     for i,part in enumerate(np.array_split(np.arange(len(pool)),size))]]
+
+    def normalized(axes):
+        return tuple(a/n for a,n in zip(axes,extent))
+
+    def score(surface,q):
+        return _relative_error(surface(points=q/extent),z[tuple(q.T)]) if len(q) else None
+
+    def checkpoint(surface,label,q,err,noise_rms=None,corrected=None):
+        nonlocal previous,limit
+        field = surface(shape)
+        # Each new check contributes to the spectrum after scoring the uncorrected prediction.
+        if len(q):
+            field[tuple(q.T)] = z[tuple(q.T)]
+        tick = perf_counter()
+        try:
+            freq = _grid_f_max(field,*grid.lengths,fraction) if np.ptp(z[mask])!=0 else None
+        except FrequencyUnavailable:
+            freq = None
+        times["frequency"] += perf_counter()-tick
+        delta = abs(freq/previous-1.) if previous and freq else None
+        if freq and stage>=3:
+            limit = min(prior_limit,_scan_limit(grid,freq))
+        stable = delta is not None and delta<=FMAX_REL_TOL
+        previous = freq
+        coords = np.vstack(batches)
+        before = count()-len(coords)
+        feedback = dict(prior_rmse={},feedback_rmse={},feedback_n=0,feedback_source="none",
+                        error_ratio=None,next_threshold=0.)
+        if stage>1:
+            prior = history[-1]["mu_map"][tuple(coords.T)]
+            errors = _validation_loss(z[tuple(coords.T)],prior)[1]
+            feedback.update(prior_rmse=errors,feedback_rmse=errors,feedback_n=len(coords),feedback_source="new")
+        h = dict(stage=stage,grid=grid,stride=stride,candidates=len(coords),skipped=0,checked=len(q),
+                 rejected_after_pilot=0,new_measured=len(coords),cum_measured=count(),batches=batches,
+                 new_coords=np.vstack(visits[-len(batches):]),fit_coords=coords,pilot_count=0,
+                 pilot_spacing=None,batch_spacing=spacing,mu_map=field,var_threshold=0.,
+                 stage_fmax=freq,check_nrmse=err,noise_rms=noise_rms,corrected_check=corrected,frequency_change=delta,method=label,
+                 budget=limit,reserved=0,available=max(0,limit-before),budget_overrun=max(0,count()-limit),
+                 **feedback)
+        history.append(h)
+        if on_stage:
+            on_stage(h)
+        return stable and err is not None and err<=JOINT_ERROR
+
+    # All sources begin with the same nine-by-nine pilot and directional line checks.
+    stage,batches = 1,[]
+    axes = [_nodes(n,9) for n in shape]
+    values = lattice(*axes)
+    pilot = np.vstack(batches)
+    tick = perf_counter()
+    info = choose_phase(grid,pilot,z[tuple(pilot.T)],phase)
+    times["phase"] += perf_counter()-tick
+    tick = perf_counter()
+    model = _new_ensemble(grid,info,model_id,stride,configs)
+    model.fit(pilot,z[tuple(pilot.T)],stage=1)
+    times["fit"] += perf_counter()-tick
+    surface = _surface(normalized(axes),values,3)
+    label = "pilot spline"
+    checkpoint(surface,label,[],None)
+    stage,batches = 2,[]
+    lines, residuals = [], []
+    for axis,n in enumerate(shape):
+        u = _nodes(n,max(33,2*int(np.ceil(n/20))+1))
+        rc = np.tile(extent//2,(len(u),1))
+        rc[:,axis] = u
+        read(rc)
+        residuals.append(_profile_noise(u/(n-1), z[tuple(rc.T)]))
+        lines.append(_line_features(z[tuple(rc.T)]) if len(rc)>=5 else (1,0.,0.,0.))
+    q = probes(12 if limit<4000 else 24)
+    read(q)
+    err = score(surface,np.vstack(batches))
+    label = "pilot verification"
+    accepted = checkpoint(surface,label,q,err)
+    bw,crest,_,_ = np.array(lines).T
+    active = np.array([np.ptp(values,axis=j).any() or crest[j]>0 for j in (0,1)])
+    noisy,tail_weight = _profile_policy(lines)
+    local = (max(crest)>4 or noisy) and active.all()
+    # Broad spectral tails indicate possible noise. Concentrated curvature favors local refinement.
+    # Start one octave coarser for sparse, high-contrast residuals to localize before densifying.
+    coarse = local and not noisy and err is not None and err>.2
+    rank_est = np.linalg.matrix_rank(values,tol=1.e-5*np.linalg.norm(values))
+    # Both central profiles must indicate moderate unresolved variation.
+    # A fixed lattice is used only when the nominal sampling density supports it.
+    rms = np.sqrt(np.mean(np.abs(values)**2))
+    smooth = (rms>0 and min(residuals)>.005*rms and max(residuals)<.02*rms
+              and limit-count()>=33**2+192 and checks>=192)
+    if smooth:
+        axes = [_nodes(n,33) for n in shape]
+        validation = []
+        reason = "noise check failed"
+        for stage in (3,4):
+            batches = []
+            if stage==3:
+                surface, sigma = _smooth_surface(normalized(axes), lattice(*axes))
+                label = "spectral shrinkage"
+            if limit-count()<96:
+                reason = "budget"
+                break
+            q = probes(96)
+            read(q)
+            validation.append(q)
+            all_q = np.vstack(validation)
+            observed = z[tuple(all_q.T)]
+            residual = surface(points=all_q/extent)-observed
+            signal = np.mean(abs(observed)**2)-sigma**2
+            corrected = (np.sqrt(max(0.,np.mean(abs(residual)**2)-sigma**2)/signal)
+                         if signal>0 else None)
+            checkpoint(surface,label,q,score(surface,q),sigma,corrected)
+            change = history[-1]["frequency_change"]
+            if (stage==4 and change is not None and change<=FMAX_REL_TOL
+                    and corrected is not None and corrected<=NRMSE_TARGET):
+                reason = "noise confirmed"
+    elif accepted and err<1.e-10:
+        reason = "stable"
+    elif previous is None and np.ptp(z[mask])==0:
+        reason = "no spectrum"
+    else:
+        confirm = False
+        for stage in range(3,8):
+            batches = []
+            if checks<2 or limit-count()<2:
+                reason = "budget"
+                break
+            if confirm:
+                q = probes(16 if limit<4000 else 32)
+                read(q)
+                err = score(surface,q)
+                passed = checkpoint(surface,label,q,err)
+                delta = history[-1]["frequency_change"]
+                if passed or (delta is not None and delta<=FMAX_REL_TOL and err is not None and err<=NRMSE_TARGET):
+                    reason = "confirmed"
+                    break
+                confirm = False
+                continue
+            if local:
+                if stage==3:
+                    side = 45 if noisy else (21 if coarse else 41)
+                    axes = [_nodes(n,side) for n in shape]
+                    if np.prod(list(map(len,axes)))+64>limit-count():
+                        reason = "budget"
+                        break
+                    values = lattice(*axes)
+                else:
+                    side = 2*side-1
+                    if side>min(shape) or limit-count()<80:
+                        reason = "resolution or budget"
+                        break
+                    fine = [_nodes(n,side) for n in shape]
+                    a,b = [_op(u,v,3) for u,v in zip(axes,fine)]
+                    if noisy:
+                        # Use higher order in the interior, retaining cubic edges to avoid ringing.
+                        for op,u,v in zip((a,b),axes,fine):
+                            op[10:-10] = _op(u,v[10:-10],5)
+                    if noisy and np.iscomplexobj(values):
+                        angles = np.unwrap(np.unwrap(np.angle(values),axis=0),axis=1)
+                        if np.max(abs(np.diff(angles,axis=0)))<=np.pi:
+                            updated = (a @ abs(values) @ b.T)*np.exp(1j*(a @ angles @ b.T))
+                        else:
+                            updated = a @ values @ b.T
+                    else:
+                        updated = a @ values @ b.T
+                    sharp = abs(values-gaussian_filter(values,.7))
+                    priority = zoom(gaussian_filter(sharp,.65),side/len(values),order=1)
+                    priority[::2,::2] = -1
+                    # Size the batch by the support of high curvature. Bound work near the noise floor.
+                    support = np.count_nonzero(priority>.009*abs(values).max())
+                    if noisy:
+                        quota = (round(1300*(1+tail_weight)/2) if stage==4
+                                 else round(580*tail_weight))
+                    elif coarse:
+                        quota = int(.48*np.clip(support,360,1750))
+                    else:
+                        quota = int(np.clip(.45+.15*(max(bw)/30)**2,.45,.65)*np.clip(support,360,2500))
+                    quota = min(limit-count()-64,quota)
+                    idx = np.argsort(-priority.ravel(),kind="stable")[:quota]
+                    i,j = np.unravel_index(idx,priority.shape)
+                    read(np.column_stack((fine[0][i],fine[1][j])))
+                    known = mask[np.ix_(*fine)]
+                    updated[known] = z[np.ix_(*fine)][known]
+                    axes,values = fine,updated
+                surface = _surface(normalized(axes),values,3)
+                label = "local spline"
+                if not noisy and side>=257:
+                    from scipy.interpolate import CloughTocher2DInterpolator
+                    xy = np.argwhere(mask & np.isfinite(z))
+                    fit = CloughTocher2DInterpolator(xy/extent,z[tuple(xy.T)])
+                    def scattered(shape=None, points=None, fit=fit):
+                        if points is not None:
+                            return fit(points)
+                        return fit(np.linspace(0,1,shape[0])[:,None],np.linspace(0,1,shape[1])[None,:])
+                    surface,label = scattered,"local scattered cubic"
+                q = probes(32)
+                read(q)
+                err = score(surface,q)
+            else:
+                if stage==3:
+                    density = np.maximum(19,2*np.ceil(extent/15).astype(int)+1)
+                    if max(bw)>15:
+                        density = np.maximum(43,2*np.ceil(2.65*bw).astype(int)+1)
+                    density = np.maximum(density,4*rank_est+1)
+                    if max(bw)>15:
+                        density = np.maximum(density,49)
+                    density = np.where(active,density,2)
+                else:
+                    density = np.where(active,2*np.ceil(density*.7).astype(int)+1,2)
+                bend = .06 if max(density)>48 or (rank_est>=8 and min(bw)<5) else .72
+                axes = [_nodes(n,d,bend) for n,d in zip(shape,density)]
+                y,x = axes
+                # Squaring a nonnegative field and wide spectral support can increase rank.
+                reserve = 7 if mode=="real" or max(bw)>15 else 4
+                rank = min(len(y),len(x),max(10,2*rank_est+reserve))
+                transpose = bend<.5 and len(x)==len(y) and min(density)<48
+                if transpose:
+                    rank = min(rank,max(12,2*rank_est-3))
+                    y,x = x,y
+                if stage>3:
+                    rank = min(len(y),len(x),rank+6)
+                if rank*(len(y)+len(x)-rank)+48>limit-count():
+                    reason = "budget"
+                    break
+                inset = 2 if transpose and len(y)>=rank+4 else 0
+                rows = np.rint(np.linspace(inset,len(y)-1-inset,rank)).astype(int)
+                rest = np.setdiff1d(np.arange(len(y)),rows)
+                block = lattice(x,y[rows]).T if transpose else lattice(y[rows],x)
+                positive = mode=="real" and np.min(z[mask])>=0
+                keep = np.sort(qr(block**2 if positive else block,mode="economic",pivoting=True)[2][:rank])
+                cols = lattice(x[keep],y[rest]).T if transpose else lattice(y[rest],x[keep])
+                # Disjoint checks for interpolation choice and stopping.
+                q = probes(32 if limit<4000 else 48)
+                read(q)
+                train_check = q[::2]
+                candidates = []
+                for power in ([False,True] if positive and z[mask].min()>=0 else [False]):
+                    p,c = (block**2,cols**2) if power else (block,cols)
+                    values = np.empty((len(y),len(x)),dtype=z.dtype)
+                    values[rows] = p
+                    values[rest] = c @ np.linalg.pinv(p[:,keep],rcond=1.e-11) @ p
+                    values[np.ix_(rest,keep)] = c
+                    for k in (3,5,7,9,13,17):
+                        trial = _surface(normalized(axes),values.T if transpose else values,k,power)
+                        error = score(trial,train_check)
+                        candidates.append((error if error is not None else np.inf,k,trial,power))
+                err,degree,surface,power = min(candidates,key=lambda t:t[0])
+                q = q[1::2]
+                err = score(surface,q)
+                label = f"cross spline {degree}" + (" power" if power else "")
+            done = checkpoint(surface,label,q,err)
+            # Do not declare sparse peaks resolved on a single coarse holdout.
+            if local and stage<(5 if noisy else 6):
+                continue
+            change = history[-1]["frequency_change"]
+            if done or (noisy and local and change is not None and change<=FMAX_REL_TOL
+                        and err is not None and err<=NRMSE_TARGET):
+                reason = "stable"
+                break
+            confirm = err is not None and err<=NRMSE_TARGET
+    field = surface(shape)
+    f = history[-1]["stage_fmax"]
+    n = count()
+    final = _grid_counts(grid.nx,grid.ny,n)
+    kx,ky = [(a-1)/(2*f*b) if f else None for a,b in zip((grid.nx,grid.ny),grid.lengths)]
+    final.update(kx=kx,ky=ky,k=min(kx,ky) if f else None)
+    if count()!=int(mask.sum()) or sum(h["new_measured"] for h in history)!=n:
+        raise RuntimeError("Repeated or unaccounted measurement.")
+    times["selection"] = perf_counter()-start-sum(times.values())
+    coords = np.vstack(visits)
+    return dict(measurement_stats(n,f,*grid.lengths),grid=grid,**grid.metadata(),mode=mode,
+        history=history,mask=mask,measured=z,coords=coords,coords_xy=grid.xy(coords),
+        stages=np.repeat([h["stage"] for h in history],[h["new_measured"] for h in history]),
+        budget=limit,controlled=True,stop_reason=reason,phase_info=info,timing=times,
+        final_grid=final,frequency_note=None if f else "No usable spectrum",energy_fraction=fraction,
+        joint_surface=surface,joint_method=label,accelerated_final=field,scan_order=order,order_scope=scope,
+        scan_center=origin,turn_spacing=spacing,order_name=SCAN_ORDER_NAMES[order],model=model)
+
+
+def _joint_detail(scan, model_id, configs, members, center, policy, rate, target, max_checks):
+    """Expose the joint scan through the existing regression, refit and plotting API."""
+    grid = scan["grid"]
+    hist = scan["history"]
+    last = hist[-1]
+    # Keep the last check batch out of the initial raw ensemble for paired refit comparisons.
+    extra = last["batches"][-1] if last["checked"] else np.empty((0,2),int)
+    last.update(n_fmax_extra=len(extra),fmax_groups=[extra] if len(extra) else [])
+    if len(extra):
+        last["fit_coords"] = last["fit_coords"][:-len(extra)]
+    fit = np.vstack([h["fit_coords"] for h in hist])
+    clock = scan["timing"]
+    stride = max(1,round(min(grid.shape)/np.sqrt(len(fit))))
+    tick = perf_counter()
+    model = _new_ensemble(grid,scan["phase_info"],model_id,stride,configs)
+    model.fit(fit,scan["measured"][tuple(fit.T)],stage=len(hist))
+    clock["fit"] += perf_counter()-tick
+    tick = perf_counter()
+    maps = model.predict_full_map(grid.shape,return_members=members)
+    mean,var = maps[:2]
+    if members:
+        scan["members"] = maps[3]
+    clock["predict"] += perf_counter()-tick
+    last.update(ensemble_mean=mean,var_map=var,model_name=MODEL_NAMES[model_id])
+    cal = calibrate_threshold(grid,fit,scan["measured"][tuple(fit.T)],var,scan["phase_info"],
+                              model_id,stride,configs,0.)
+    cal.update(mode="joint",note="Ensemble spread ranks probes. Spectrum and check error control stopping.")
+    delta = last["frequency_change"]
+    scan.update(status="complete",model=model,prediction=mean,variance=var,
+        reconstruction=last["mu_map"],fit_stride=stride,threshold_info=cal,final_threshold=0.,
+        var_threshold=0.,error_reference={},regression_model=model_id,model_name=MODEL_NAMES[model_id],
+        rbf_configs=configs,center_check=True,center_mode=center,center_name="Joint checks",
+        center_info=dict(total=0,pilot=0,selected=0,final=0,ratio=None,bank=None,validation={}),
+        pilot_fraction=0.,rbf_pilot_tuning=False,threshold_policy=policy,policy_name="Joint convergence",
+        dynamic_rate=rate,target_ratio=target,n_fit=len(fit),n_fmax_extra=len(extra),
+        last_stats=dict(complexity_map=compute_4th_derivative_score(scan["accelerated_final"]),joint=True),
+        fmax_mode=2,fmax_budget=max_checks,f_max_before=hist[0]["stage_fmax"],
+        fmax_pilot_n=len(extra),fmax_limit=max_checks,fmax_check_ratio=last["check_nrmse"],
+        fmax_checkpoint=hist[-2]["stage_fmax"],fmax_change_pct=100*delta if delta is not None else None,
+        fmax_status=f"Joint scan · {scan['stop_reason']} · {scan['joint_method']}")
+    return scan
+
+
+def _stage_spectrum(result, record, fraction):
+    g = result["grid"]
+    def estimate(method):
+        return measured_grid_stats(result["mask"], result["measured"], *g.lengths,
+                                   fraction, method=method)["f_max"]
+    if record["stage"] > 1 and not record["new_measured"]:
+        prior = result["history"][-1]
+        linear, cubic = prior["linear_fmax"], prior["cubic_fmax"]
+    else:
+        linear, cubic = estimate("linear"), estimate("cubic")
+    f = min(linear, cubic) if linear and cubic else None
+    record.update(stage_fmax=f, linear_fmax=linear, cubic_fmax=cubic)
+
+
+def _budget_checkpoint(result, record, reserve, previous, last_error, stable):
+    f = record["stage_fmax"]
+    linear, cubic = record["linear_fmax"], record["cubic_fmax"]
+    limit = _scan_limit(result["grid"], f)
+    err = record["check_nrmse"]
+    consistent = (f and previous and max(abs(linear-cubic),abs(f-previous)) <= FMAX_REL_TOL*f)
+    steady = (consistent and err is not None and last_error is not None and
+              err <= NRMSE_TARGET and last_error <= NRMSE_TARGET and
+              abs(err-last_error) <= IMPROVEMENT_TOL*max(last_error,1.e-12))
+    stable = stable+1 if steady else 0
+    saved = min(reserve, int(limit*PROBE_RESERVE))
+    record.update(budget=limit,
+                  reserved=saved, budget_overrun=max(0,record["cum_measured"]-limit))
+    result.update(budget=limit, reserved=saved)
+    return f, err, stable
+
+
+def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_stage=None, budget_control=None,
+                        fraction=.99, probe_reserve=0,
                         return_members=False, phase_correction=0, regression_model=1,
                         rbf_configs=None, center_check=False, threshold_cost=2., roughness_guard=3.,
                         threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                         center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
                         scan_order=0, order_scope="all", scan_center=None, turn_spacing=None):
-    """Run seven stages for validation or measurement only. The acquire callback returns values only at requested coordinates."""
+    """Run up to seven stages for validation or measurement only. The acquire callback returns values only at requested coordinates."""
     grid = shape if isinstance(shape, ScanGrid) else ScanGrid(shape)
     shape = grid.shape
     H, W = shape
@@ -1854,6 +2460,17 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
     centers = np.empty((0,2),dtype=int)
     clock = dict(phase=0., fit=0., predict=0., selection=0., acquisition=0.)
     phase_correction = check_phase_option(phase_correction)
+    controlled = BUDGET_CONTROL if budget_control is None else budget_control
+    if not isinstance(controlled, bool):
+        raise ValueError("budget_control must be True or False")
+    if controlled:
+        if not (0.5 <= MIN_AVOIDANCE <= TARGET_AVOIDANCE < 1 and 0 <= PROBE_RESERVE < 1
+                and INITIAL_LIMIT >= 9 and 0 < fraction <= 1 and PATIENCE >= 1):
+            raise ValueError("Invalid avoidance, frequency or stopping configuration")
+        if base_stride is None:
+            base_stride = grid.initial_stride()
+            while ((H-1)//base_stride+1)*((W-1)//base_stride+1) > INITIAL_LIMIT and base_stride < min(shape)-1:
+                base_stride = min(min(shape)-1, 2*base_stride)
     base_stride = grid.initial_stride(base_stride)
     var_threshold = check_threshold(var_threshold,threshold_cost,roughness_guard)
     threshold_policy = check_policy(threshold_policy,dynamic_rate,target_ratio)
@@ -1878,11 +2495,18 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
                   rbf_configs=rbf_configs if regression_model==2 else None, center_check=center_check,
                   timing=clock, threshold_policy=threshold_policy, policy_name=POLICY_NAMES[threshold_policy],
                   dynamic_rate=float(dynamic_rate),target_ratio=float(target_ratio))
+    result.update(controlled=controlled, stop_reason="stage limit", coverage_axes=None)
+    f = last_error = None
+    stable = 0
+    residual = np.zeros(shape)
+    room = INITIAL_LIMIT if controlled else mask.size
     for stage in range(1, 8):
         begin = perf_counter()
         if stage == 1:
             row, col = np.mgrid[0:H:base_stride, 0:W:base_stride]
             coords = np.column_stack((row.ravel(), col.ravel()))
+            if controlled and len(coords) > room:
+                raise ValueError("Initial grid exceeds INITIAL_LIMIT. Increase stride or disable budget control.")
             stats = dict(curr_stride=base_stride, n_candidates=len(coords), n_skipped_by_var=0)
         else:
             # Compute fourth derivatives and local FFTs for candidate selection from the phase-corrected ensemble mean.
@@ -1891,6 +2515,7 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
                 candidate_mean, variance, distance, mask, stage, base_stride, var_threshold, spacing=spacing
             )
 
+        before = room
         checked = rejected_after_pilot = 0
         pilot_values = None
         pilot_visit = np.empty((0, 2), dtype=int)
@@ -1905,7 +2530,9 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
             center_info["total"] = len(centers)
             if center_mode==2 and len(centers):
                 ids = _pilot_indices(len(mid[0]),len(mid[1]),pilot_fraction)
+                ids = ids[:room]
                 pilot = centers[ids]
+                room -= len(pilot)
                 center_info["pilot"] = len(pilot)
                 pilot_perm, pilot_step = _route_indices(grid, pilot, scan_order, scan_center, turn_spacing, slot_mask)
                 pilot_visit = pilot[pilot_perm]
@@ -1945,6 +2572,25 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
                 checked = int(add.sum())
                 if checked:
                     coords = np.vstack((coords,np.argwhere(add)))
+        if controlled and stage > 1:
+            blocked = mask.copy()
+            blocked[tuple(pilot_visit.T)] = True
+            extra = np.empty((0,2),int)
+            if stage == 2:
+                extra = _frequency_check_points(blocked, min(32, room, int((~blocked).sum())))
+            if stage == 3:
+                axes, lattice = _coverage(mask, f, grid.lengths, room)
+                if axes is not None:
+                    result["coverage_axes"] = axes
+                    extra = lattice
+            blocked[tuple(extra.T)] = True
+            coords = coords[~blocked[tuple(coords.T)]]
+            coords = np.vstack((extra, _prioritize(coords,room-len(extra),stats,variance,
+                                                    distance,residual,shape)))
+            if stage == 2 and len(centers):
+                center_info["selected"] = int(np.isin(np.ravel_multi_index(centers.T,shape),
+                    np.ravel_multi_index(np.vstack((pilot_visit,coords)).T,shape)).sum())
+                checked = min(checked,center_info["selected"])
         # Compute the route only after the pilot readings determine the next batch.
         perm, step = _route_indices(grid, coords, scan_order, scan_center, turn_spacing, slot_mask)
         requested = coords[perm]
@@ -1970,6 +2616,12 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
                 raise ValueError("Stage 2 readings do not match the measurement mode.")
             coords = np.vstack((pilot,coords))
             values = np.concatenate((pilot_values,values))
+        check_error = None
+        if controlled and stage > 1 and len(coords):
+            delta = np.abs(values-mean[tuple(coords.T)])
+            check_error = _relative_error(mean[tuple(coords.T)], values)
+            residual[tuple(coords.T)] = delta
+            residual = gaussian_filter(residual, max(1,stats["curr_stride"]/2))
         if stage>1:
             begin = perf_counter()
             feedback = _feedback(stage,coords,values,mean,var_threshold,calibration,reference,
@@ -2027,9 +2679,19 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
                       mu_map=recon, var_map=variance, var_threshold=var_threshold,**feedback)
         var_threshold = feedback["next_threshold"]
         result["final_threshold"] = var_threshold
+        record.update(check_nrmse=check_error, available=before if controlled else None)
+        tick = perf_counter()
+        _stage_spectrum(result,record,fraction)
+        if controlled:
+            f,last_error,stable = _budget_checkpoint(result,record,probe_reserve,f,last_error,stable)
+            room = max(0,result["budget"]-result["reserved"]-len(measured_coords))
+        clock["budget"] = clock.get("budget",0.) + perf_counter()-tick
         history.append(record)
         if on_stage is not None:
             on_stage(record)
+        if controlled and (not room or (EARLY_STOPPING and stable >= PATIENCE and stage >= 3)):
+            result["stop_reason"] = "budget" if not room else "stable"
+            break
 
     if return_members:
         result["members"] = maps[3]
@@ -2231,7 +2893,7 @@ def _frequency_probes(scan, acquire, budget):
             raise RuntimeError("Duplicate frequency probe coordinates.")
         perm, _ = _route_indices(grid, q, scan["scan_order"], scan["scan_center"], scan["turn_spacing"], cmask)
         start = perf_counter()
-        values = _in_fit_order(acquire(7, q[perm]), perm)
+        values = _in_fit_order(acquire(h["stage"], q[perm]), perm)
         scan["timing"]["acquisition"] += perf_counter()-start
         if (values.shape != (len(q),) or not np.isfinite(values).all()
                 or np.iscomplexobj(values) != (scan["mode"]=="complex")):
@@ -2277,11 +2939,13 @@ def _frequency_probes(scan, acquire, budget):
     total = scan["n_measured"] + len(added)
     scan.update(coords=np.vstack((scan["coords"],added)),
                 coords_xy=np.vstack((scan["coords_xy"],grid.xy(added))),
-                stages=np.r_[scan["stages"],np.full(len(added),7,int)],
+                stages=np.r_[scan["stages"],np.full(len(added),h["stage"],int)],
                 n_measured=total, n_fmax_extra=len(added))
     h.update(new_coords=np.vstack((h["new_coords"],added)), fmax_groups=groups,
              new_measured=h["new_measured"]+len(added),cum_measured=total,n_fmax_extra=len(added))
     # Update the model and reconstruction according to FMAX_REFIT after probing.
+    # Preserve the pre-probe map referenced by the stage diagnostics.
+    scan["reconstruction"] = scan["reconstruction"].copy()
     scan["reconstruction"][mask] = z[mask]
     h["mu_map"] = scan["reconstruction"]
 
@@ -2296,6 +2960,8 @@ def _update_frequencies(scan, acquire, mode, budget, fraction):
                 f_max_before=prior["f_max"], n_fit=scan["n_measured"], n_fmax_extra=0,
                 fmax_pilot_n=0, fmax_limit=0, fmax_check_ratio=None, fmax_checkpoint=None,
                 fmax_change_pct=None, fmax_status=("Linear interpolation" if not mode else "Cubic interpolation"))
+    if scan.get("controlled"):
+        budget = min(budget,max(0,scan["budget"]-scan["n_measured"]))
     if mode == 2:
         _frequency_probes(scan, acquire, budget)
     scan.update(prior if mode==0 else stats("cubic"))
@@ -2352,6 +3018,7 @@ def scan_summary(result):
             "oversampling_factor", "f_max", "frequency_note", "grid_k10", "n_total", "n_measured",
             "n_avoided", "measurement_ratio", "avoidance_ratio")
     summary = {key: result[key] for key in keys}
+    summary.update(audit=result.get("audit"),stop_reason=result.get("stop_reason"))
     summary["k"] = summary["oversampling_factor"]
     for key in ("n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
                 "f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
@@ -2433,7 +3100,7 @@ def format_measurement_stats(stats):
         label = "Calibrated from initial samples" if stats.get("threshold_info",{}).get("mode")=="auto" else "Fixed"
         lines.append(f"Initial threshold  {stats['var_threshold']:.7g}{var_unit}  ({label}, VAR_THRESHOLD)")
         if "final_threshold" in stats:
-            lines.append(f"Threshold policy  {stats['policy_name']}  |  Stage 7 threshold  {stats['final_threshold']:.7g}{var_unit}")
+            lines.append(f"Threshold policy  {stats['policy_name']}  |  Final threshold  {stats['final_threshold']:.7g}{var_unit}")
     lines.append(format_fmax_stats(stats))
     lines.append(f"Measured points  {stats['n_measured']:,}")
     if final_grid is not None:
@@ -2486,6 +3153,62 @@ def format_measurement_stats(stats):
             lines.append(f"k={k_ref} grid RMSE unavailable  |  {stats['k10_note']}")
     return "\n".join(lines)
 
+def stage_metrics(scan, snapshots):
+    """Score frozen reconstructions only after acquisition, on one fixed input grid."""
+    rows = []
+    for stage, count, frequency, field in snapshots:
+        row = dict(step=f"S{stage}", measured=count, f_max=frequency)
+        if "joint_surface" in scan:
+            h = scan["history"][stage-1]
+            row.update(method=h["method"],frequency_change=h["frequency_change"])
+            if scan["has_ground_truth"]:
+                row["check_error"] = h["check_nrmse"]
+        if scan["has_ground_truth"]:
+            row["nrmse"] = _relative_error(field, scan["ground_truth"])
+        rows.append(row)
+    final = dict(step="Final", measured=scan["n_measured"], f_max=scan["f_max"])
+    if "joint_surface" in scan:
+        final["method"] = scan["joint_method"]
+    if scan["has_ground_truth"]:
+        final["nrmse"] = scan["audit"]["nrmse_final"]
+    return rows + [final]
+
+
+def plot_stage_metrics(scan):
+    """Compare the measured spectrum and reconstruction error without any sensor calls."""
+    rows = scan["progress"]
+    known = scan["has_ground_truth"]
+    fig, axes = plt.subplots(2 if known else 1, 1, sharex=True, squeeze=False,
+                             figsize=(9, 5.6 if known else 3.4), constrained_layout=True)
+    x = np.arange(len(rows))
+    def series(ax, key, label, color, factor=1):
+        y = np.array([r[key] for r in rows], dtype=float)*factor
+        ax.axvspan(x[-1]-.45, x[-1]+.45, color="#edf1f6")
+        ax.plot(x, y, "o-", color=color, lw=2)
+        for i,v in enumerate(y):
+            if np.isfinite(v):
+                ax.annotate(f"{v:.4g}", (i,v), xytext=(0,7), textcoords="offset points",
+                            ha="center", color=color, fontsize=9)
+            else:
+                ax.text(i,.45,"N/A", transform=ax.get_xaxis_transform(),ha="center")
+        ax.set_ylabel(label)
+        ax.margins(y=.28)
+        ax.grid(axis="y", alpha=.25)
+        ax.spines[["top","right"]].set_visible(False)
+    top = axes[0,0]
+    series(top, "f_max", f"f_max ({'cycles/m' if scan.get('antenna') else 'cycles/unit'})", "#135da6")
+    if known:
+        ref = scan["f_max_truth"]
+        if ref is not None:
+            top.axhline(ref, ls="--", lw=1, color="#374151")
+            top.set_title(f"Reference f_max = {ref:.5g}  (dashed)", fontsize=10)
+        series(axes[1,0], "nrmse", "Input grid NRMSE (%)", "#b44111", 100)
+    axes[-1,0].set_xticks(x, [f"{r['step']}\n{r['measured']:,}" for r in rows])
+    axes[-1,0].set_xlabel("Stage / cumulative measurements     ·     Final includes probes and final interpolation")
+    fig.suptitle(f"{scan['option']}  {scan['function_name']}   /   {scan['model_name']}   /   {scan['mode']}")
+    return fig
+
+
 def plot_frequency_diagnostics(scan):
     """Plot original locations, frequency probes and energy above each frequency using cached readings."""
     from matplotlib.ticker import FuncFormatter
@@ -2534,9 +3257,12 @@ def plot_frequency_diagnostics(scan):
             b.scatter(cut,threshold,facecolor=color,edgecolor="white",s=50,lw=.8,zorder=4)
     if scan["has_ground_truth"] and scan["f_max_truth"] is not None:
         line(scan["ground_truth"],"Reference",ink,"--")
+    if "joint_surface" in scan and scan["f_max"] is not None:
+        line(scan["history"][0]["mu_map"],"Pilot",brown,"-")
+        line(scan["joint_spectrum"],"Final checks",teal,"-")
     for m,method,cut,name,col in ((before,"linear",scan["f_max_before"],"Original",brown),
                                 (scan["mask"],"cubic",scan["f_max"],"Updated",teal)):
-        if cut is None or (method=="cubic" and not scan["fmax_mode"]):
+        if "joint_surface" in scan or cut is None or (method=="cubic" and not scan["fmax_mode"]):
             continue
         field = _interpolate_field(m,scan["measured"][m],*g.lengths,scan["energy_fraction"],method)
         line(field,name,col,"-")
@@ -2586,7 +3312,7 @@ def _fit_with_probes(scan, kind, want_members):
     if (len(rc)!=scan["n_measured"] or not scan["mask"][tuple(rc.T)].all()
             or len(np.unique(rc,axis=0))!=len(rc)):
         raise RuntimeError("Refit coordinates do not match the measured locations.")
-    grid, stride = scan["grid"], hist[0]["stride"]
+    grid, stride = scan["grid"], scan.get("fit_stride",hist[0]["stride"])
     model = _new_ensemble(grid,scan["phase_info"],scan["regression_model"],stride,scan["rbf_configs"])
     if kind == 2:
         model.scales = tuple(b for b in (1.,.25,.0625) if stride*b >= 1.)
@@ -2737,6 +3463,80 @@ def _component_scores(prediction, truth, measured_mask):
     return scores, unseen
 
 
+def _accelerated_maps(scan, grids):
+    """Choose spline order on measured points outside the regular subgrid, never on truth."""
+    from scipy.interpolate import RectBivariateSpline, CloughTocher2DInterpolator
+    if "joint_surface" in scan:
+        return scan["joint_method"], [
+            None if g is None else (scan["accelerated_final"] if g is scan["grid"]
+                                    else scan["joint_surface"](g.shape)) for g in grids]
+    axes = scan.get("coverage_axes")
+    g = scan["grid"]
+    if axes is None:
+        return "ensemble", [scan["prediction"],scan["prediction_k10"]]
+    y,x = axes
+    z = scan["measured"]
+    check = scan["mask"].copy()
+    check[np.ix_(y,x)] = False
+    r,c = np.nonzero(check)
+    if len(r)<8:
+        return "ensemble", [scan["prediction"],scan["prediction_k10"]]
+    def interpolate(part, k):
+        return RectBivariateSpline(g.y[y],g.x[x],part[np.ix_(y,x)],kx=k,ky=k)
+    options = []
+    for k in (3,5):
+        real = interpolate(z.real,k)
+        imag = interpolate(z.imag,k) if np.iscomplexobj(z) else None
+        pred = real.ev(g.y[r],g.x[c])
+        if imag is not None:
+            pred = pred + 1j*imag.ev(g.y[r],g.x[c])
+        options.append((_relative_error(pred,z[check]), k, real, imag))
+    err,k,real,imag = min(options,key=lambda item:float("inf") if item[0] is None else item[0])
+    if err is None or err > NRMSE_TARGET:
+        fit = CloughTocher2DInterpolator(g.xy(np.argwhere(scan["mask"])), z[scan["mask"]])
+        return "scattered cubic", [fit(t.x[None,:],t.y[:,None]) if t else None for t in grids]
+    def evaluate(t):
+        if t is not None:
+            return real(t.y,t.x) + (1j*imag(t.y,t.x) if imag is not None else 0.)
+    return f"spline {k}", [evaluate(t) for t in grids]
+
+
+def _audit_scan(scan):
+    tick = perf_counter()
+    kind, (final,k10) = _accelerated_maps(scan,[scan["grid"],scan["prediction_grid_k10"]])
+    scan.update(accelerated_final=final,accelerated_k10=k10)
+    scan["timing"]["accelerated"] = perf_counter()-tick
+    ratio = scan["avoidance_ratio"]
+    audit = dict(interpolation=kind,truth_avoidance_pct=None, nrmse_final=None,nrmse_k10=None,
+                 nrmse_unseen=None, avoidance_pass=ratio is not None and ratio>=MIN_AVOIDANCE,
+                 accuracy_pass=None, frequency_pass=None, strict_pass=None, p99_abs=None,max_abs=None)
+    audit.update(budget_limit=scan.get("budget"),budget_control=scan["controlled"],
+                 budget_excess=max(0,scan["n_measured"]-scan["budget"]) if scan["controlled"] else None)
+    scan["audit"] = audit
+    if not scan["has_ground_truth"]:
+        return
+    true_f = scan["f_max_truth"]
+    if true_f:
+        rate = uniform_grid_stats(true_f,scan["n_measured"],*scan["lengths"],k=10)["avoidance_ratio"]
+        audit["truth_avoidance_pct"] = 100*rate
+        audit["avoidance_pass"] &= rate>=MIN_AVOIDANCE
+    else:
+        audit["avoidance_pass"] = False
+    truth = scan["ground_truth"]
+    unseen = ~scan["mask"]
+    a = _relative_error(final,truth)
+    b = _relative_error(k10,scan["ground_truth_k10"])
+    u = _relative_error(final[unseen],truth[unseen])
+    errors = np.abs(final-truth)
+    delta = scan["f_max_relative_error_pct"]
+    ok = (a is not None and b is not None and u is not None and max(a,b)<=NRMSE_TARGET
+          and u <= UNSEEN_TARGET)
+    freq_ok = delta is not None and delta<=100*FMAX_ERROR_LIMIT
+    audit.update(nrmse_final=a,nrmse_k10=b,nrmse_unseen=u,p99_abs=float(np.quantile(errors,.99)),
+                 max_abs=float(errors.max()),accuracy_pass=ok,frequency_pass=freq_ok,
+                 strict_pass=bool(ok and freq_ok and audit["avoidance_pass"]))
+
+
 def _score_scan(scan, truth):
     """Score stage reconstructions separately from the final regression mean."""
     scan["ground_truth"] = truth
@@ -2830,7 +3630,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                   base_stride, var_threshold, energy_fraction, compute_k10, phase_correction,
                   regression_model, rbf_configs, center_check, threshold_cost, roughness_guard,
                   threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
-                  function_name=None, truth_reader=None, fmax_refit=0, compare_refit=False, fmax_mode=0, fmax_budget=2048,
+                  function_name=None, truth_reader=None, budget_control=None, fmax_refit=0, compare_refit=False, fmax_mode=0, fmax_budget=2048,
                   scan_order=0, order_scope="all", scan_center=None, turn_spacing=None):
     known = scan_mode == 1
     function_name = function_name or FUNCTION_NAMES[option]
@@ -2856,16 +3656,37 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
     # Both modes use only observed values for training, candidate selection and frequency estimation.
     read_log = getattr(reader, "_scan_reads", None)
     offset = 0 if read_log is None else len(read_log)
-    scan = run_adaptive_stages(grid, value_type, base_stride, var_threshold, acquire,
-                               scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
-                               on_stage=report, return_members=known and value_type == "complex",
-                               phase_correction=phase_correction, regression_model=regression_model,
-                               rbf_configs=rbf_configs, center_check=center_check,
-                               threshold_cost=threshold_cost, roughness_guard=roughness_guard,
-                               threshold_policy=threshold_policy, dynamic_rate=dynamic_rate, target_ratio=target_ratio,
-                               center_mode=center_mode,pilot_fraction=pilot_fraction,rbf_pilot_tuning=rbf_pilot_tuning)
-    _update_frequencies(scan, acquire, fmax_mode, fmax_budget, energy_fraction)
+    # The pilot, two line scans, initial tensor and checks must fit the prior budget.
+    controlled = BUDGET_CONTROL if budget_control is None else budget_control
+    joint = (JOINT_CONTROL and EARLY_STOPPING and controlled and fmax_mode==2 and fmax_budget>=48
+             and base_stride is None and var_threshold=="auto" and center_check and center_mode==2
+             and threshold_policy==2 and INITIAL_LIMIT>=81 and min(grid.shape)>=41
+             and (1-TARGET_AVOIDANCE)*np.prod(np.ceil((np.array(grid.shape)-1)/2)+1)>=600)
+    if joint:
+        scan = _joint_sample(grid,value_type,acquire,regression_model,phase_correction,rbf_configs,
+                             energy_fraction,scan_order,order_scope,scan_center,turn_spacing,fmax_budget,report)
+        scan["joint_spectrum"] = scan["history"][-1]["mu_map"]
+        _joint_detail(scan,regression_model,rbf_configs,known and value_type=="complex",
+                      center_mode,threshold_policy,dynamic_rate,target_ratio,fmax_budget)
+    else:
+        scan = run_adaptive_stages(grid, value_type, base_stride, var_threshold, acquire,
+                                   scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
+                                   budget_control=budget_control, fraction=energy_fraction, probe_reserve=fmax_budget if fmax_mode==2 else 0,
+                                   on_stage=report, return_members=known and value_type == "complex",
+                                   phase_correction=phase_correction, regression_model=regression_model,
+                                   rbf_configs=rbf_configs, center_check=center_check,
+                                   threshold_cost=threshold_cost, roughness_guard=roughness_guard,
+                                   threshold_policy=threshold_policy, dynamic_rate=dynamic_rate, target_ratio=target_ratio,
+                                   center_mode=center_mode,pilot_fraction=pilot_fraction,rbf_pilot_tuning=rbf_pilot_tuning)
+    # Probes and refitting can replace the last reconstruction and update its count.
+    snapshots = [(h["stage"], h["cum_measured"], h["stage_fmax" if joint else ("cubic_fmax" if fmax_mode else "linear_fmax")],
+                  h["mu_map"] if known else None) for h in scan["history"]]
+    if not joint:
+        _update_frequencies(scan, acquire, fmax_mode, fmax_budget, energy_fraction)
     _apply_probe_refit(scan, fmax_refit, compare_refit, known and value_type=="complex")
+    if joint:
+        scan["history"][-1]["mu_map"] = scan["joint_spectrum"]
+        scan["reconstruction"] = scan["joint_spectrum"]
     # Exclude cached responses from the instrument call log when configurations share a device.
     scan["sensor_coords_xy"] = (scan["coords_xy"].copy() if read_log is None
                                 else np.asarray(read_log[offset:], dtype=float).reshape(-1,2))
@@ -2897,8 +3718,12 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
         print(f"  Extra reference evaluations {scan['n_reference_extra']:,}  |  Excluded from the adaptive measurement count")
         _score_scan(scan, _fill_reference(scan, reference, independent))
         print("  RMSE by stage  " + "  ·  ".join(f"Stage {h['stage']}  {h['rmse']:.5g}" for h in scan["history"]))
-    print("  After stage 7  |  " + format_fmax_stats(scan))
+    print(f"  After stage {len(scan['history'])}  |  " + format_fmax_stats(scan))
     _evaluate_k10(scan, reference, compute_k10)
+    _audit_scan(scan)
+    scan["progress"] = stage_metrics(scan, snapshots)
+    if known:
+        print("  Budget and accuracy", scan["audit"])
     scan["compute_s"] = sum(value for key,value in scan["timing"].items() if key!="acquisition")
     print(f"  Computation {scan['compute_s']:.4f} s  |  Acquisition {scan['timing']['acquisition']:.4f} s")
     if known:
@@ -2914,15 +3739,15 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False, _sources=None,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-            fmax_refit=0, _compare_refit=False):
+            fmax_refit=0, _compare_refit=False, budget_control=None):
     """Run validation (1) or measurement only (2). Return a mapping from function IDs to results.
 
     Set var_threshold="auto" to calibrate from initial readings, or supply a numeric initial threshold.
     threshold_policy=1 fixes the initial threshold. Option 2 updates it using the prediction error.
-    option=0 runs functions 1-4. For function 5, pass custom_function(x, y).
+    option=0 runs functions 1-5. For function 13, pass custom_function(x, y).
     phase_correction selects none (0), plane wave (1), spherical wave (2), quadratic (3) or automatic (4).
     compute_k10=True also predicts on the k=10 grid. Only validation evaluates the corresponding reference.
-    Validation of function 5 evaluates both grids. Connect physical devices in measurement-only mode.
+    Validation of function 13 evaluates both grids. Connect physical devices in measurement-only mode.
     """
     if not _integer(scan_mode) or scan_mode not in SCAN_MODES:
         raise ValueError("Set SCAN_MODE to 1 (validation) or 2 (measurement only).")
@@ -2947,7 +3772,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
     if not 0 < energy_fraction <= 1:
         raise ValueError("ENERGY_FRACTION must be in (0, 1].")
     grid = ScanGrid(shape, x_range, y_range)
-    stride = grid.initial_stride(base_stride)
+    stride = None if base_stride is None else grid.initial_stride(base_stride)
     # Validate all options in advance to avoid unnecessary measurements if a later setting is invalid.
     if _sources is None:
         _sources = {n: (*make_reader(grid, n, value_type, settings=settings,
@@ -2958,7 +3783,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                          var_threshold, float(energy_fraction), compute_k10, phase_correction,
                          regression_model, rbf_configs, center_check, threshold_cost, roughness_guard,
                          threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
-                         fmax_refit=fmax_refit,compare_refit=_compare_refit,
+                         fmax_refit=fmax_refit,compare_refit=_compare_refit,budget_control=budget_control,
                          fmax_mode=fmax_mode, fmax_budget=fmax_budget,
                          function_name=_sources[n][2], truth_reader=_sources[n][3],
                          scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing)
@@ -3004,7 +3829,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-            fmax_refit=0):
+            fmax_refit=0,budget_control=None):
     """Return runs[model ID][function ID]. Select both models (0), KNN (1) or RBF (2)."""
     choice = check_regressor(regression_model, allow_both=True)
     models = (1,2) if choice==0 else (choice,)
@@ -3013,14 +3838,14 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
     numbers = selected_options(option)
     grid = ScanGrid(shape,x_range,y_range)
     reader = custom_function
-    if 5 in numbers and choice==0 and callable(custom_function):
+    if 13 in numbers and choice==0 and callable(custom_function):
         reader = _cached_measure(custom_function)
     runs = {}
     for model in models:
         runs[model] = run_selected(scan_mode, numbers, value_type, grid.shape,
             scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
             x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,
-            fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
+            budget_control=budget_control,fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
             var_threshold=var_threshold,energy_fraction=energy_fraction,settings=settings,
             custom_function=reader,compute_k10=compute_k10,phase_correction=phase_correction,
             regression_model=model,rbf_configs=rbf_configs,center_check=center_check,
@@ -3061,7 +3886,7 @@ def run_experiments(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, cente
         rbf_settings(kwargs.get("rbf_configs"))
     # Generate validation references after each fit and read each physical location only once.
     reader=custom_function
-    if "_sources" not in kwargs and scan_mode==2 and 5 in numbers and callable(custom_function) and len(models)*len(policies)*len(modes)>1:
+    if "_sources" not in kwargs and scan_mode==2 and 13 in numbers and callable(custom_function) and len(models)*len(policies)*len(modes)>1:
         reader = _cached_measure(custom_function)
     cases = {(c,p):{} for c in modes for p in policies}
     for (c,p),runs in cases.items():
@@ -3113,13 +3938,15 @@ def stage_rows(cases):
                                 pilot_spacing=h["pilot_spacing"], batch_spacing=h["batch_spacing"],
                                 center=r["center_name"],rbf_bank=r["center_info"]["bank"],policy=r["policy_name"],stage=h["stage"],new=h["new_measured"],
                                 n_fmax_extra=h.get("n_fmax_extra",0),cumulative=h["cum_measured"], threshold_used=h["var_threshold"] if h["stage"]>1 else None,
-                                next_threshold=h["next_threshold"] if h["stage"]<7 else None,
+                                next_threshold=h["next_threshold"] if h["stage"]<len(r["history"]) else None,
                                 feedback_n=h["feedback_n"],feedback_source=h["feedback_source"],
                                 error_ratio=h["error_ratio"])
                     for name in ("value","amplitude","phase"):
                         record["prior_"+name+"_rmse"]=h["prior_rmse"].get(name)
                         record["feedback_"+name+"_rmse"]=h["feedback_rmse"].get(name)
                         record["target_"+name]=r["error_reference"].get(name)
+                    for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun"):
+                        record[key] = h.get(key)
                     out.append(record)
     return out
 
@@ -3187,6 +4014,7 @@ def comparison_rows(runs):
                 row[label+"_amplitude_rmse"] = scores.get("Amplitude")
                 row[label+"_phase_rmse_rad"] = scores.get("Phase")
                 row[label+"_value_rmse"] = scores.get("Value")
+            row.update(stages_run=len(s["history"]),stop_reason=s["stop_reason"],**s["audit"])
             rows.append(row)
     return rows
 
@@ -3194,7 +4022,7 @@ def comparison_rows(runs):
 def save_comparison(rows, path):
     import csv
     with open(path,"w",encoding="utf-8-sig",newline="") as f:
-        writer=csv.DictWriter(f,fieldnames=list(rows[0]))
+        writer=csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for row in rows for k in row)))
         writer.writeheader()
         writer.writerows(rows)
 
@@ -3228,6 +4056,9 @@ def _save_arrays(item, path):
     if item["has_ground_truth"]:
         for key in ("f_max_truth","f_max_delta","f_max_relative_error_pct"):
             arrays[key]=np.nan if item[key] is None else item[key]
+    arrays["accelerated_final"] = item["accelerated_final"]
+    if item["accelerated_k10"] is not None:
+        arrays["accelerated_k10"] = item["accelerated_k10"]
     arrays.update(x=item["grid"].x,y=item["grid"].y,
                   scan_order=item["scan_order"],order_scope=item["order_scope"],scan_center=item["scan_center"],
                   turn_spacing=item["turn_spacing"] if item["turn_spacing"] is not None else np.nan,
@@ -3244,7 +4075,7 @@ def _save_arrays(item, path):
     np.savez_compressed(path,**arrays)
 
 
-def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
+def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             regression_model=0, center_mode=2, threshold_policy=2, center_check=True,
             pilot_fraction=.25, rbf_pilot_tuning=True, phase_correction=4,
             base_stride=None, var_threshold="auto", dynamic_rate=.5, target_ratio=1.,
@@ -3253,17 +4084,22 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
             custom_function=None, device_function=None, compute_k10=True,
             function_modes=None, functions=None,
             scan_order=0, order_scope="all", scan_center=None, turn_spacing=None,
-            verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=0, fmax_budget=2048,
-            fmax_refit=0, compare_refit=False, refit_csv_path=None):
+            verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=None, fmax_budget=2048,
+            fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None):
     """Run both modes where possible (0), validation (1) or measurement only (2).
 
     Override the mode per function with function_modes={1:1, 2:2, 3:0}.
     functions={101: formula, 102: {"measure": sensor}, 103: {"measure": obs, "truth": ref}}
     Find each result in experiments[mode][center][policy][model][function].
     """
-    shape = resolve_grid_shape(shape)
+    preset = isinstance(shape,str) and shape=="k20"
+    if fmax_mode is None:
+        fmax_mode = FMAX_MODE
+    numbers = selected_options(option,functions)
+    manual = None if preset else resolve_grid_shape(shape)
+    grids = {n:ScanGrid(k20_shape(n,value_type) if preset else manual,x_range,y_range) for n in numbers}
     plans = _plan_sources(scan_mode, option, function_modes, functions,
-                          ScanGrid(shape, x_range, y_range), value_type,
+                          grids, value_type,
                           settings, custom_function, device_function)
     _check_refit(fmax_refit,compare_refit)
     paths=[Path(p).resolve() for p in (csv_path,stage_csv_path,refit_csv_path) if p]
@@ -3278,19 +4114,26 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
     for mode, sources in plans.items():
         options = tuple(sources)
         if verbose:
-            print(f"\n▶ {SCAN_MODES[mode]} · Seven stages per configuration · Functions {list(options)}",flush=True)
+            print(f"\n▶ {SCAN_MODES[mode]} · Functions {list(options)}",flush=True)
         with (nullcontext() if verbose else redirect_stdout(StringIO())):
-            group=run_experiments(mode,options,value_type,shape,
-                scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
-                regression_model=regression_model,center_mode=center_mode,threshold_policy=threshold_policy,
-                center_check=center_check,pilot_fraction=pilot_fraction,rbf_pilot_tuning=rbf_pilot_tuning,
-                phase_correction=phase_correction,base_stride=base_stride,var_threshold=var_threshold,
-                dynamic_rate=dynamic_rate,target_ratio=target_ratio,threshold_cost=threshold_cost,
-                roughness_guard=roughness_guard,rbf_configs=rbf_configs,x_range=x_range,y_range=y_range,
-                settings=settings,energy_fraction=energy_fraction,_sources=sources,
-                fmax_mode=fmax_mode,fmax_budget=fmax_budget,
-                fmax_refit=fmax_refit,_compare_refit=compare_refit,
-                compute_k10=compute_k10)
+            group = {}
+            for number in options:
+                part = run_experiments(mode,(number,),value_type,grids[number].shape,
+                    scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
+                    regression_model=regression_model,center_mode=center_mode,threshold_policy=threshold_policy,
+                    center_check=center_check,pilot_fraction=pilot_fraction,rbf_pilot_tuning=rbf_pilot_tuning,
+                    phase_correction=phase_correction,base_stride=base_stride,var_threshold=var_threshold,
+                    dynamic_rate=dynamic_rate,target_ratio=target_ratio,threshold_cost=threshold_cost,
+                    roughness_guard=roughness_guard,rbf_configs=rbf_configs,x_range=x_range,y_range=y_range,
+                    settings=settings,energy_fraction=energy_fraction,_sources=sources,
+                    fmax_mode=fmax_mode,fmax_budget=fmax_budget,
+                    fmax_refit=fmax_refit,_compare_refit=compare_refit,budget_control=budget_control,
+                    compute_k10=compute_k10)
+                for c,policies in part.items():
+                    for p,models in policies.items():
+                        target = group.setdefault(c,{}).setdefault(p,{})
+                        for m,items in models.items():
+                            target.setdefault(m,{}).update(items)
         all_runs[mode]=group
         if compare_refit:
             for number in options:
@@ -3303,14 +4146,14 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
         for c,policies in group.items():
             for p,models in policies.items():
                 for row in comparison_rows(models):
-                    comparison.append(dict(row,scan_name=SCAN_MODES[mode],stages_completed=7))
+                    comparison.append(dict(row,scan_name=SCAN_MODES[mode],stages_completed=row["stages_run"]))
                 for row in stage_rows({p:models}):
                     stage_log.append(dict(row,scan_mode=mode,scan_name=SCAN_MODES[mode],center_mode=c,
                                           threshold_policy=p,rbf_pilot_tuning=bool(rbf_pilot_tuning)))
     checks=[]
     for mode,c,p,m,n,item in iter_scans(all_runs):
         h=item["history"]
-        if ([r["stage"] for r in h]!=list(range(1,8)) or
+        if ([r["stage"] for r in h]!=list(range(1,len(h)+1)) or
             sum(r["new_measured"] for r in h)!=item["n_measured"] or
             item["n_measured"]!=int(item["mask"].sum())):
             raise RuntimeError("The sum of new points by stage does not match the final measurement count.")
@@ -3335,7 +4178,9 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape=(513,513), *,
         for mode,c,p,m,n,item in iter_scans(all_runs):
             name=f"mode{mode}_function{n}_model{m}_center{c}_policy{p}.npz"
             _save_arrays(item,dest/name)
-    return dict(experiments=all_runs,comparison=comparison,refit_comparison=refit_rows,stage_log=stage_log,mode_checks=checks,
+    progress = [dict(scan_mode=mode, option=n, model=m, center=c, policy=p, **row)
+                for mode,c,p,m,n,item in iter_scans(all_runs) for row in item["progress"]]
+    return dict(progress=progress,experiments=all_runs,comparison=comparison,refit_comparison=refit_rows,stage_log=stage_log,mode_checks=checks,
                 plan={mode:list(sources) for mode,sources in plans.items()})
 
 
@@ -3355,10 +4200,192 @@ def run_configured(**overrides):
         compute_k10=PREDICT_K10,verbose=VERBOSE,csv_path=CSV_PATH,stage_csv_path=STAGE_CSV_PATH,
         data_dir=DATA_DIR)
     configuration.update(overrides)
-    if configuration['custom_function'] is example_function and configuration['value_type'] != VALUE_TYPE:
-        requested = configuration['value_type']
-        configuration['custom_function'] = lambda x,y: example_function(x,y,requested)
+    if configuration["custom_function"] is example_function and configuration["value_type"] != VALUE_TYPE:
+        configuration["custom_function"] = None
     return run_all(**configuration)
+
+
+# Formal validation covers five synthetic signals and seven electric fields.
+# ID 13 and registered instruments remain available for explicit user scans.
+BENCHMARK_IDS = tuple(range(1, 13))
+BENCHMARK_MODES = ("real", "complex")
+BENCHMARK_MODELS = (1, 2)
+
+
+def _check_benchmark_id(number):
+    if not _integer(number) or number not in BENCHMARK_IDS:
+        raise ValueError("Official benchmarks accept only IDs 1–12. Use OPTION=13 for a user scan.")
+
+
+def check_benchmark_coverage(rows):
+    expected = {(n, MODEL_NAMES[m], v) for n in BENCHMARK_IDS
+                for m in BENCHMARK_MODELS for v in BENCHMARK_MODES}
+    actual = {(row["option"], row["model"], row["value_type"]) for row in rows}
+    if actual != expected or len(rows) != len(expected):
+        raise ValueError("Expected exactly one result for each of the 48 official combinations.")
+
+
+def benchmark_summary(rows):
+    """Sum independent readings and report the worst rates and errors in each group."""
+    check_benchmark_coverage(rows)
+    groups = [(MODEL_NAMES[m], v) for v in BENCHMARK_MODES for m in BENCHMARK_MODELS]
+    summary = []
+    for model, kind in groups + [(None, None)]:
+        subset = [r for r in rows if model is None or
+                  (r["model"] == model and r["value_type"] == kind)]
+        summary.append({
+            "신호": {"real":"실수", "complex":"복소수", None:"전체"}[kind],
+            "모델": model or "전체",
+            "조합 수": len(subset),
+            "측정점 합계": sum(r["measured"] for r in subset),
+            "최소 k=10 회피율(%)": min(r["avoidance_pct"] for r in subset),
+            "최소 정답 기준 회피율(%)": min(r["truth_avoidance_pct"] for r in subset),
+            "최대 입력 NRMSE(%)": max(100*r["nrmse_final"] for r in subset),
+            "최대 k=10 NRMSE(%)": max(100*r["nrmse_k10"] for r in subset),
+            "엄격 검정 통과": sum(bool(r["strict_pass"]) for r in subset),
+        })
+    return summary
+
+
+def joint_benchmark_pair(n, mode):
+    """Repeat the accelerated scan with both regressors, omitting unused raw ensemble maps."""
+    _check_benchmark_id(n)
+    grid = ScanGrid(k20_shape(n,mode),(0,1),(0,1))
+    read,_ = make_reader(grid,n,mode,settings=antenna_settings())
+    result, stages = [], []
+    for model in BENCHMARK_MODELS:
+        def acquire(stage,rc):
+            return read(*grid.xy(rc).T)
+        scan = _joint_sample(grid,mode,acquire,model,4,RBF_MEMBERS,.99,
+                               0,"all",None,None,2048)
+        count = scan["n_measured"]
+        if count!=scan["mask"].sum() or count!=len(np.unique(scan["coords"],axis=0)):
+            raise RuntimeError("Measurement count mismatch")
+        spec = scan["grid_k10"]
+        if not spec:
+            raise ValueError(f"No k=10 estimate for simulation {n}, {mode}, model {model}")
+        target = ScanGrid((spec["ny"],spec["nx"]),(0,1),(0,1),prediction_only=True)
+        # Evaluate truth only after this scan finishes. Share the full reference across models.
+        if model==1:
+            truth = _fill_reference(scan,read)
+            freq = estimate_ground_truth_f_max(truth,1,1)
+        scan.update(has_ground_truth=True,ground_truth=truth,f_max_truth=freq,
+                    f_max_relative_error_pct=100*abs(scan["f_max"]/freq-1),
+                    prediction_grid_k10=target)
+        scan["ground_truth_k10"] = _reference_k10(scan,target,read)[0]
+        _audit_scan(scan)
+        key = dict(option=n, model=MODEL_NAMES[model], value_type=mode)
+        row = dict(**key,ny=grid.ny,nx=grid.nx,k10_ny=target.ny,k10_nx=target.nx,
+                   measured=count,avoidance_pct=100*scan["avoidance_ratio"],
+                   f_max=scan["f_max"],truth_f_max=freq,frequency_error_pct=scan["f_max_relative_error_pct"],
+                   stop=scan["stop_reason"],**scan["audit"])
+        result.append(row)
+        for h in scan["history"]:
+            stages.append(dict(**key,stage=h["stage"],method=h["method"],measured=h["cum_measured"],
+                               f_max=h["stage_fmax"],change=h["frequency_change"],check=h["check_nrmse"],
+                               nrmse=_relative_error(h["mu_map"],truth)))
+        print(n,mode,model,count,row["nrmse_final"],row["strict_pass"],row["stop"],flush=True)
+        del scan
+    return result,stages
+
+
+def noise_benchmark(number, trials=5, seed_base=202600, model=2):
+    """Simulate independent 40 dB readings. Clean targets never enter acquisition."""
+    if number not in range(6,13):
+        raise ValueError("The noise suite covers electric fields 6 through 12.")
+    grid = ScanGrid(k20_shape(number,"complex"),(0,1),(0,1))
+    read,_ = make_reader(grid,number,"complex",settings=antenna_settings())
+    clean = read(*np.meshgrid(grid.x,grid.y))
+    scale = np.sqrt(np.mean(abs(clean)**2))
+    reference_f = estimate_ground_truth_f_max(clean,1,1)
+    target = uniform_grid_stats(reference_f,0,1,1,k=10)
+    shape = target["ny"],target["nx"]
+    truth = read(*np.meshgrid(*[np.linspace(0,1,n) for n in shape[::-1]]))
+    rows = []
+    for trial in range(1,trials+1):
+        seed = seed_base+10*number+trial
+        rng = np.random.default_rng(seed)
+        obs = clean+.01*scale/np.sqrt(2)*(rng.standard_normal(grid.shape)+1j*rng.standard_normal(grid.shape))
+        def acquire(stage,rc):
+            return obs[tuple(rc.T)]
+        scan = _joint_sample(grid,"complex",acquire,model,4,RBF_MEMBERS,.99,0,"all",None,None,2048)
+        pred = scan["joint_surface"](shape)
+        valid = (abs(pred)>0)&(abs(truth)>0)
+        count = scan["n_measured"]
+        avoidance = 100*(1-count/target["total"])
+        estimated = 100*scan["avoidance_ratio"]
+        error = 100*_relative_error(pred,truth)
+        last = scan["history"][-1]
+        rows.append(dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
+                         error=error,amp=_rmse(abs(pred),abs(truth)),
+                         phase=np.sqrt(np.mean(np.angle(pred[valid]*truth[valid].conj())**2)),
+                         method=scan["joint_method"],check=last["check_nrmse"],
+                         corrected=last["corrected_check"],sigma=last["noise_rms"],
+                         stop=scan["stop_reason"],freq=scan["f_max"],seed=seed,reference_f=reference_f,
+                         estimated_A=estimated,input_error=100*_relative_error(scan["accelerated_final"],clean),
+                         passed=bool(min(avoidance,estimated)>=50 and error<=1)))
+    return rows
+
+
+def benchmark_case(number, model, mode, shape="k20"):
+    """Compare built-in simulations only. Re-evaluate the legacy fit on the controlled k=10 grid."""
+    _check_benchmark_id(number)
+    if isinstance(shape,str) and shape=="k20":
+        shape = k20_shape(number,mode)
+
+    def execute(control):
+        with redirect_stdout(StringIO()):
+            return run_selected(1,number,mode,shape,x_range=(0,1),y_range=(0,1),
+                settings=antenna_settings(),regression_model=model,
+                center_check=True,center_mode=2,threshold_policy=2,phase_correction=4,
+                var_threshold="auto",rbf_pilot_tuning=True,fmax_mode=2,fmax_refit=2,
+                budget_control=control)[number]
+
+    baseline = execute(False)
+    current = execute(True)
+    spec = current["grid_k10"]
+    previous = None
+    if spec:
+        _, previous = predict_k10(dict(baseline,grid_k10=spec,prediction_k10=None))
+    old_final = baseline["audit"]["nrmse_final"]
+    old_k10 = _relative_error(previous,current["ground_truth_k10"])
+    audit = current["audit"]
+    maintained = all(a is not None and b is not None and a<=b
+                     for a,b in ((audit["nrmse_final"],old_final),(audit["nrmse_k10"],old_k10)))
+    def percent(item):
+        rate = item["avoidance_ratio"]
+        return None if rate is None else 100*rate
+    return dict(option=number,model=MODEL_NAMES[model],mode=mode,ny=shape[0],nx=shape[1],
+                baseline_measured=baseline["n_measured"],baseline_avoidance_pct=percent(baseline),
+                baseline_truth_avoidance_pct=baseline["audit"]["truth_avoidance_pct"],
+                measured=current["n_measured"],extra_probes=current["n_fmax_extra"],
+                f_max=current["f_max"],truth_fmax=current["f_max_truth"],avoidance_pct=percent(current),
+                baseline_final=old_final,baseline_same_k10=old_k10,
+                ensemble_final=_relative_error(current["prediction"],current["ground_truth"]),
+                ensemble_k10=_relative_error(current["prediction_k10"],current["ground_truth_k10"]),
+                stages=len(current["history"]),stop=current["stop_reason"],
+                k10_nx=spec["nx"] if spec else None,k10_ny=spec["ny"] if spec else None,**audit,
+                maintained=maintained,joint_pass=maintained and audit["avoidance_pass"])
+
+
+def benchmark_all(shape="k20", path="benchmark_k20_run.csv", numbers=BENCHMARK_IDS,
+                  models=BENCHMARK_MODELS, modes=BENCHMARK_MODES):
+    """Save progress after each case. Never call registered instruments or user functions."""
+    numbers = tuple(numbers)
+    for n in numbers:
+        _check_benchmark_id(n)
+    rows = []
+    for n in numbers:
+        for model in models:
+            for mode in modes:
+                rows.append(benchmark_case(n,model,mode,shape))
+                if path:
+                    Path(path).parent.mkdir(exist_ok=True,parents=True)
+                    save_comparison(rows,path)
+    if rows:
+        for key in ("avoidance_pass","maintained","joint_pass","strict_pass"):
+            print(key,sum(bool(r[key]) for r in rows),"/",len(rows))
+    return rows
 
 
 def label_phase_scale(colorbar):
@@ -3530,6 +4557,38 @@ def plot_ground_truth_and_ensemble_mean(ground_truth, stage_history):
             label_phase_scale(bar)
     for ax in axes[-1]:
         ax.set_xlabel("x (m)" if antenna else "x")
+    return fig
+
+
+def plot_accelerated(scan):
+    """Show the two accelerated fields used by the audit, with a shared error scale."""
+    target = scan.get("prediction_grid_k10")
+    if target is None:
+        return None
+    fields = [scan["accelerated_final"],scan["accelerated_k10"]]
+    view = [np.abs(a) for a in fields] if np.iscomplexobj(fields[0]) else fields
+    label = "Amplitude" if np.iscomplexobj(fields[0]) else "Value"
+    known = scan["has_ground_truth"]
+    fig,axes = plt.subplots(2 if known else 1,2,figsize=(10,9 if known else 5),
+                            squeeze=False,constrained_layout=True)
+    limits = _shared_limits(label,*view)
+    if known:
+        errors = [np.abs(a-scan[key]) for a,key in zip(fields,("ground_truth","ground_truth_k10"))]
+        high = max(float(np.max(a)) for a in errors)
+    for i,(g,name,key) in enumerate(((scan["grid"],"Input","nrmse_final"),(target,"k=10","nrmse_k10"))):
+        im = draw_component(axes[0,i],view[i],label,grid=g,limits=limits)
+        axes[0,i].set_title(f"{name}   {g.ny} × {g.nx}")
+        g.set_axes(axes[0,i],5)
+        if known:
+            err = g.imshow(axes[1,i],errors[i],cmap="magma",vmin=0,vmax=high or 1.)
+            g.set_axes(axes[1,i],5)
+            score = scan["audit"][key]
+            axes[1,i].set_title(f"NRMSE   {score:.4%}" if score is not None else "NRMSE unavailable")
+    fig.colorbar(im,ax=axes[0],label=label,shrink=.85)
+    if known:
+        fig.colorbar(err,ax=axes[1],label="Absolute error",shrink=.85)
+    fig.suptitle(f"Accelerated prediction   ·   {scan['audit']['interpolation']}   ·   "
+                 f"{scan['n_measured']:,} readings   ·   {scan['avoidance_ratio']:.2%} avoided at k=10")
     return fig
 
 
@@ -3724,7 +4783,7 @@ def plot_scan_results(ground_truth, measured_mask, stage_history, last_stats):
     points_ax.set_title(f"Measured points\n{count:,} points · {count / ground_truth.size:.1%} of input grid")
     points_ax.legend(loc="upper right", fontsize=7, markerscale=1.4, framealpha=0.85)
     complexity = grid.imshow(complexity_ax, last_stats["complexity_map"], cmap="magma")
-    complexity_ax.set_title("Sampling complexity\n4th derivative + local 2D FFT")
+    complexity_ax.set_title("Reconstruction · fourth derivative" if last_stats.get("joint") else "Sampling complexity\n4th derivative + local 2D FFT")
     fig.colorbar(complexity, ax=complexity_ax, fraction=0.046)
     for ax in axes.flat:
         if ax is not ax_curve:
@@ -3860,6 +4919,8 @@ def plot_stage_progression(ground_truth, stage_history):
                 f"{pct:.1f}% of input grid · {score}", fontsize=9.5,
             )
             ax.axis("off")
+        for unused in list(axes.flat)[len(stage_history):-1]:
+            unused.axis("off")
         ax_gt = axes.flat[-1]
         im = draw_component(ax_gt, reference, name, limits=limits, grid=grid)
         ax_gt.set_title("Ground truth")
@@ -3881,10 +4942,10 @@ def main():
     parser.add_argument("--turn-spacing",type=float,default=TURN_SPACING)
     parser.add_argument("--route-stage",type=int,choices=range(1,8),default=ROUTE_STAGE)
     parser.add_argument("--model",type=int,choices=(0,1,2),default=REGRESSION_MODEL,help="0 both, 1 Multi-KNN, 2 Multi-RBF")
-    parser.add_argument("--option",nargs="+",default=OPTION,help="all for all sources, 0 for built-in functions 1-4, or one or more function IDs")
+    parser.add_argument("--option",nargs="+",default=OPTION,help="all for all sources, 0 for built-in functions 1-5, or one or more function IDs")
     parser.add_argument("--function-modes",nargs="+",metavar="N=M",help="Override modes per function, e.g. 1=1 2=2 3=0")
     parser.add_argument("--value-type",choices=("real","complex"),default=VALUE_TYPE)
-    parser.add_argument("--shape",nargs=2,type=int,metavar=("NY","NX"),default=GRID_SHAPE)
+    parser.add_argument("--shape",nargs=2,type=int,metavar=("NY","NX"),default=None)
     parser.add_argument("--center-mode",type=int,choices=(0,1,2),default=CENTER_MODE)
     parser.add_argument("--threshold-policy",type=int,choices=(0,1,2),default=THRESHOLD_POLICY)
     parser.add_argument("--fmax-refit",type=int,choices=(0,1,2),default=FMAX_REFIT)
@@ -3897,6 +4958,7 @@ def main():
                         help="Save absolute error vs. ensemble standard deviation plots for unmeasured validation points")
     parser.add_argument("--tune-rbf",action=argparse.BooleanOptionalAction,default=RBF_PILOT_TUNING)
     parser.add_argument("--output",type=Path,default=Path("results_retrain"))
+    parser.add_argument("--budget-control",action=argparse.BooleanOptionalAction,default=BUDGET_CONTROL)
     args=parser.parse_args()
     args.output.mkdir(parents=True,exist_ok=True)
     option=args.option[0] if isinstance(args.option,list) and len(args.option)==1 else args.option
@@ -3915,15 +4977,26 @@ def main():
                 modes[n] = mode
     except ValueError:
         parser.error("Check function IDs and modes. Example --option 1 2 3 --function-modes 1=1 2=2 3=0")
-    report=run_configured(fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
+    report=run_configured(budget_control=args.budget_control,fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
            refit_csv_path=(REFIT_CSV_PATH or args.output/"refit_comparison.csv") if args.compare_refit else None,
            fmax_mode=args.fmax_mode,fmax_budget=args.fmax_budget,
            energy_fraction=args.energy_fraction,scan_mode=args.scan_mode,function_modes=modes,regression_model=args.model,option=option,
            scan_order=args.scan_order,order_scope=args.order_scope,scan_center=args.scan_center,turn_spacing=args.turn_spacing,
-           value_type=args.value_type,shape=args.shape,center_mode=args.center_mode,
+           value_type=args.value_type,shape=args.shape if args.shape else GRID_SHAPE,center_mode=args.center_mode,
            threshold_policy=args.threshold_policy,rbf_pilot_tuning=args.tune_rbf,
            csv_path=CSV_PATH or args.output/"comparison.csv",stage_csv_path=STAGE_CSV_PATH or args.output/"stages.csv",
            data_dir=DATA_DIR or args.output/"data")
+    save_comparison(report["progress"],args.output/"progress.csv")
+    for _,_,_,_,n,item in iter_scans(report["experiments"]):
+        known = item["has_ground_truth"]
+        print(f"\n{SCAN_MODES[item['scan_mode']]} · {n} · {item['model_name']} · {item['center_name']} · {item['policy_name']}")
+        print("Step     Measured        f_max" + ("       NRMSE" if known else ""))
+        for row in item["progress"]:
+            frequency = "—" if row["f_max"] is None else f"{row['f_max']:.6g}"
+            error = ""
+            if known:
+                error = "           —" if row["nrmse"] is None else f"{row['nrmse']:12.4%}"
+            print(f"{row['step']:<7}{row['measured']:10,d}{frequency:>13}{error}")
     if report["refit_comparison"]:
         print("\nRefit comparison on the common k=10 grid")
         for rec in report["refit_comparison"]:
@@ -3939,7 +5012,10 @@ def main():
         pct=f"{a:.2f}%" if a is not None else "Unavailable"
         print(r["scan_name"], r["option"], r["model"], r["center"], r["policy"], r["measured"],"points",pct,
               f"{r['compute_s']:.3f} s")
-        print(f"  {r['n_fit']} original training points + {r['n_fmax_extra']} frequency probes | {r['n_train_final']} final training points | Initial linear f_max {r['fmax_before']} | {r['fmax_status']}")
+        print(f"  {r['n_fit']} original training points + {r['n_fmax_extra']} frequency probes | {r['n_train_final']} final training points | Initial f_max {r['fmax_before']} | {r['fmax_status']}")
+        if r["scan_mode"]==1:
+            print("  Accelerated prediction",r["interpolation"],"| final / k10 NRMSE",r["nrmse_final"],r["nrmse_k10"],
+                  "| truth avoidance (%)",r["truth_avoidance_pct"],"| strict pass",r["strict_pass"])
         print("  "+_format_fmax(r["own_fmax"],r["truth_fmax"],r["fmax_unit"],r["energy_fraction"],
                                  r["scan_mode"]==1,r["frequency_note"],r["truth_frequency_note"]))
         if r["scan_mode"]==1:
@@ -3959,7 +5035,8 @@ def main():
                     return
                 fig.savefig(args.output/f"{prefix}_{tag}.png",dpi=120,bbox_inches="tight")
                 plt.close(fig)
-            route_stage = args.route_stage or (2 if args.order_scope=="centers" else 1)
+            save_plot(plot_stage_metrics(item),"progress")
+            route_stage = min(len(item["history"]),args.route_stage or (2 if args.order_scope=="centers" else 1))
             save_plot(plot_scan_routes(item, route_stage),"routes")
             if SHOW_FMAX_DIAGNOSTICS:
                 save_plot(plot_frequency_diagnostics(item),"frequency")
@@ -3977,6 +5054,7 @@ def main():
             else:
                 save_plot(show_measurement_results(item),"measurement")
             if item.get("prediction_k10") is not None:
+                save_plot(plot_accelerated(item),"accelerated")
                 for name,fig in plot_k10_figures(item):
                     save_plot(fig,"k10_"+name)
     print("Output folder",args.output.resolve())
