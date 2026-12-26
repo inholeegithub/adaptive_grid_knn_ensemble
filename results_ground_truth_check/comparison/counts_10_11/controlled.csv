@@ -1,0 +1,11 @@
+﻿case,model,replace_tied_neighbors,replace_pivot_columns,stage3,total
+10,Multi-KNN,False,False,919,951
+10,Multi-KNN,False,True,919,951
+10,Multi-KNN,True,False,918,950
+10,Multi-KNN,True,True,918,950
+10,Multi-RBF,False,False,920,952
+10,Multi-RBF,False,True,920,952
+11,Multi-KNN,False,False,851,883
+11,Multi-KNN,False,True,845,877
+11,Multi-RBF,False,False,851,883
+11,Multi-RBF,False,True,845,877

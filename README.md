@@ -121,7 +121,7 @@ With `JOINT_CUBIC = "hybrid"`, the Python script and notebook enable `JOINT_REUS
 
 Each scan sorts the radial frequencies once for its input grid. Every stage still computes the FFT, energy spectrum and frequency cutoff from its current field. Before replacing probe predictions with fresh readings for the spectrum, Hybrid saves those predictions. At termination it copies the last spectral field and restores the probe predictions if the fitted surface is unchanged. This keeps the spectral map and the uncorrected input prediction independent. The controller evaluates the target grid separately.
 
-To repeat the experiment, install `threadpoolctl` and run the following command.
+The [paired comparison](hybrid_reuse_report.md) covers both ensembles and both field types for cases 1–12. The [summary](hybrid_reuse_summary.csv) and [paired trials](hybrid_reuse_trials.csv) report times and errors on the input and target grids. To repeat the experiment, install `threadpoolctl` and run the following command.
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_hybrid_reuse.py --rounds 6 --csv rerun_reuse_trials.csv --summary rerun_reuse_summary.csv
@@ -131,7 +131,7 @@ The spline benchmarks below disable reuse for all three policies to preserve the
 
 ### Compare all 12 cases on one OpenBLAS thread
 
-Each group of six rounds uses all six possible orders after one warm-up per policy. The [runner](benchmark_all_splines.py) uses `threadpoolctl` to check the OpenBLAS thread count for NumPy and SciPy.
+The [full comparison](all_spline_report.md) covers real and complex data with both Multi-KNN and Multi-RBF. The [summary](all_spline_summary.csv) gives timing quartiles and NRMSE ranges. The [864 recorded scans](all_spline_trials.csv) include the stage histories. Each group of six rounds uses all six possible orders after one warm-up per policy. The [runner](benchmark_all_splines.py) uses `threadpoolctl` to check the OpenBLAS thread count for NumPy and SciPy.
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_all_splines.py --rounds 6 --csv rerun_trials.csv --summary rerun_summary.csv
@@ -151,6 +151,32 @@ Run the [comparison script](benchmark_case5_splines.py) in a fresh process for e
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_case5_splines.py --rounds 24 --csv case5_1.csv
 OPENBLAS_NUM_THREADS=16 OMP_NUM_THREADS=16 VECLIB_MAXIMUM_THREADS=16 python benchmark_case5_splines.py --rounds 24 --csv case5_16.csv
 ```
+
+The [144 recorded trials](case5_hybrid_results.csv) used macOS 15.5 arm64, Python 3.12.7, NumPy 1.26.4 and SciPy 1.13.1. After two warm-up runs per method, we ran all six possible orders four times per thread setting. The table gives medians in milliseconds. Cubic time includes fitting, grid transfers and prediction. Scan time includes simulated acquisition, stage checks, spectral analysis and reconstruction through the target grid. It excludes reference evaluation, diagnostic refitting and plotting.
+
+| OpenBLAS threads | Cubic policy | Cubic time (ms) | Scan time (ms) | Scan time Q1–Q3 (ms) |
+|---:|---|---:|---:|---:|
+| 1 | `make_interp_spline` | 27.59 | 313.20 | 311.88–314.72 |
+| 1 | `RectBivariateSpline` | 26.32 | 310.62 | 309.86–313.13 |
+| 1 | `hybrid` | 18.19 | 302.47 | 301.07–303.72 |
+| 16 | `make_interp_spline` | 188.02 | 707.54 | 679.65–724.32 |
+| 16 | `RectBivariateSpline` | 39.48 | 715.82 | 690.90–731.79 |
+| 16 | `hybrid` | 178.85 | 731.04 | 700.00–743.97 |
+
+With one thread the hybrid scan finished first in all 24 rounds. It reduced median cubic time by 34.1% and median scan time by 3.4% relative to `make_interp_spline`. At 16 threads the hybrid scan had a 3.3% longer median scan time than `make_interp_spline`, with overlapping interquartile ranges.
+
+| Stage | Grid side | `make_interp_spline` (ms) | `RectBivariateSpline` (ms) | `hybrid` (ms) | Prediction NRMSE (%) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 9 | 0.90 | 4.23 | 0.89 | — |
+| 2 | 9 | 0.93 | 4.09 | 0.93 | 14.948148 |
+| 3 | 41 | 2.69 | 4.19 | 2.69 | 1.367112 |
+| 4 | 81 | 5.57 | 4.79 | 4.73 | 0.015275 |
+| 5 | 161 | 12.66 | 6.13 | 6.14 | 0.054497 |
+| 6 | 321 | 4.73 | 2.67 | 2.71 | 0.042817 |
+
+Stage times are medians for cubic work with one thread. All three methods gave the same prediction NRMSE to the precision shown. Every scan visited the same 3,308 positions in the same order and stopped at stage 6. The fitted surface had an NRMSE of 0.068535% on the 563 × 563 input grid and 0.062391% on the 282 × 282 target grid. The CSV also reports each stage's map error after inserting probe readings and the frequency estimate used by the controller.
+
+The [earlier two-method results](case5_spline_results.csv) are available separately. Use `--pairs 20` to run just those two fixed policies.
 
 ## Frequency estimation and refitting
 
