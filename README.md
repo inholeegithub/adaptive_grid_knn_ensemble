@@ -115,6 +115,43 @@ Run `python scan_7stage_retrain.py --help` for all flags. Choose a fresh output 
 
 `ORDER_SCOPE = "all"` orders every batch. `"centers"` limits reordering to cell centers. `SHOW_ROUTE = True` compares paths over the same coordinates without taking new measurements. A time-varying signal can give different readings when the visit order changes.
 
+### Reuse frequency order and final predictions in Hybrid
+
+With `JOINT_CUBIC = "hybrid"`, the Python script and notebook enable `JOINT_REUSE = True` by default. Set it to `False` to run the original Hybrid. The two fixed cubic policies are unchanged.
+
+Each scan sorts the radial frequencies once for its input grid. Every stage still computes the FFT, energy spectrum and frequency cutoff from its current field. Before replacing probe predictions with fresh readings for the spectrum, Hybrid saves those predictions. At termination it copies the last spectral field and restores the probe predictions if the fitted surface is unchanged. This keeps the spectral map and the uncorrected input prediction independent. The controller evaluates the target grid separately.
+
+To repeat the experiment, install `threadpoolctl` and run the following command.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_hybrid_reuse.py --rounds 6 --csv rerun_reuse_trials.csv --summary rerun_reuse_summary.csv
+```
+
+The spline benchmarks below disable reuse for all three policies to preserve the original comparison.
+
+### Compare all 12 cases on one OpenBLAS thread
+
+Each group of six rounds uses all six possible orders after one warm-up per policy. The [runner](benchmark_all_splines.py) uses `threadpoolctl` to check the OpenBLAS thread count for NumPy and SciPy.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_all_splines.py --rounds 6 --csv rerun_trials.csv --summary rerun_summary.csv
+```
+
+### Compare cubic splines in Joint Scan
+
+The Python script and the first notebook cell default to `JOINT_CUBIC = "hybrid"`. For cubic grid transfers and fits, stages 1–3 use `make_interp_spline` and stages 4–6 use `RectBivariateSpline`. Stage 2 reuses the pilot fit. A new fit at stage 7 uses `make_interp_spline`. A confirmation check always reuses the existing surface. Set `JOINT_CUBIC` to either implementation name to use it throughout the scan.
+
+The rectangular spline fits the real and imaginary components separately and needs at least four nodes per axis. Short axes, higher degrees, mixed cubic/quintic refinement and Clough–Tocher interpolation retain their original implementations. In complex Case 5, stage 6 uses the selected cubic method to transfer values to the 321 × 321 grid. All three policies then use Clough–Tocher for prediction and final reconstruction.
+
+#### Case 5 with Multi-RBF
+
+Run the [comparison script](benchmark_case5_splines.py) in a fresh process for each thread count.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_case5_splines.py --rounds 24 --csv case5_1.csv
+OPENBLAS_NUM_THREADS=16 OMP_NUM_THREADS=16 VECLIB_MAXIMUM_THREADS=16 python benchmark_case5_splines.py --rounds 24 --csv case5_16.csv
+```
+
 ## Frequency estimation and refitting
 
 `FMAX_MODE` controls extra measurements. `FMAX_REFIT` controls how the regression model uses them. **To prevent extra instrument readings after stage 7, set `FMAX_MODE` to 0 or 1.** Turning off refitting alone still allows frequency probes.

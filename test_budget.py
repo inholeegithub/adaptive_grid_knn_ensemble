@@ -15,6 +15,129 @@ class BudgetTests(unittest.TestCase):
                                      center_check=True, center_mode=2, fmax_mode=2,
                                      fmax_refit=1, var_threshold="auto", **options)[13]
 
+    def test_cubic_grid_and_paired_queries(self):
+        from scipy.interpolate import RectBivariateSpline
+        y = np.array([0., .1, .3, .7, .8, 1.])
+        x = np.linspace(0., 1., 9)
+        q = np.array([[.8, .3], [.1, .2], [.8, .5], [0., 1.]])
+        z = np.cos(2*y[:, None]-3*x)
+        for values, power in [(z, False), (z**2, True), (z + 1j*z**2, False)]:
+            baseline = scan._surface((y, x), values, 3, power)
+            with patch("scipy.interpolate.RectBivariateSpline", wraps=RectBivariateSpline) as fit:
+                rect = scan._surface((y, x), values, 3, power, cubic_backend="RectBivariateSpline")
+                np.testing.assert_allclose(rect((17, 23)), baseline((17, 23)), atol=1e-12)
+                np.testing.assert_allclose(rect(points=q), baseline(points=q), atol=1e-12)
+                self.assertEqual(fit.call_count, 2 if np.iscomplexobj(values) else 1)
+        for degree, size in [(3, 2), (5, len(y))]:
+            args = ((y[:size], x), z[:size], degree)
+            rect = scan._surface(*args, cubic_backend="RectBivariateSpline")
+            np.testing.assert_array_equal(rect(points=q), scan._surface(*args)(points=q))
+
+    def test_joint_cubic_case5(self):
+        grid = scan.ScanGrid(scan.k20_shape(5, "complex"), (0, 1), (0, 1))
+        reader, _ = scan.make_reader(grid, 5, "complex", settings=scan.antenna_settings())
+
+        def acquire(stage, rc):
+            return reader(*grid.xy(rc).T)
+
+        args = (grid, "complex", acquire, 2, 4, scan.RBF_MEMBERS, .99, 0, "all", None, None, 2048)
+        baseline = scan._joint_sample(*args, cubic_backend="make_interp_spline")
+        spec = baseline["grid_k10"]
+        shape = spec["ny"], spec["nx"]
+        expected = baseline["joint_surface"](shape)
+        for backend in ("RectBivariateSpline", "hybrid"):
+            with self.subTest(backend=backend), patch.object(scan, "JOINT_CUBIC", backend):
+                fits = []
+
+                def checkpoint(h):
+                    fits.append([call.args[3] for call in build.call_args_list])
+                    build.reset_mock()
+
+                with patch.object(scan, "_tensor_spline", wraps=scan._tensor_spline) as build:
+                    run = scan._joint_sample(*args, on_stage=checkpoint)
+                early = "make_interp_spline" if backend == "hybrid" else "RectBivariateSpline"
+                late = "RectBivariateSpline"
+                self.assertEqual(fits, [[early], [], [early], [late, late], [late, late], [late]])
+                self.assertEqual(run["cubic_backend"], backend)
+                self.assertEqual(run["joint_method"], "local scattered cubic")
+                np.testing.assert_array_equal(run["coords"], baseline["coords"])
+                np.testing.assert_array_equal(run["stages"], baseline["stages"])
+                for a, b in zip(run["history"], baseline["history"], strict=True):
+                    np.testing.assert_allclose(a["mu_map"], b["mu_map"], atol=1e-12)
+                    self.assertEqual(a["stage_fmax"], b["stage_fmax"])
+                    if a["stage"] > 1:
+                        self.assertAlmostEqual(a["check_nrmse"], b["check_nrmse"], places=12)
+                np.testing.assert_allclose(run["joint_surface"](shape), expected, atol=1e-12)
+
+    def test_joint_cubic_policy(self):
+        first, second = "make_interp_spline", "RectBivariateSpline"
+        self.assertEqual([scan._stage_cubic_backend("hybrid", s) for s in range(1, 8)],
+                         [first, first, first, second, second, second, first])
+        for policy in (first, second):
+            self.assertTrue(all(scan._stage_cubic_backend(policy, s) == policy for s in range(1, 8)))
+        with self.assertRaisesRegex(ValueError, "JOINT_CUBIC"):
+            scan._stage_cubic_backend("invalid", 1)
+
+    def test_hybrid_reuse_on_rectangular_grid(self):
+        grid = scan.ScanGrid((89, 103), (0, 3), (-1, 1))
+
+        def acquire(stage, rc):
+            x, y = grid.xy(rc).T
+            return x + 2*y
+
+        args = (grid, "real", acquire, 1, 0, scan.RBF_MEMBERS, .99, 0, "all", None, None, 2048)
+        make_surface = scan._surface
+        calls = []
+
+        def instrument(*args, **kwargs):
+            fit = make_surface(*args, **kwargs)
+
+            def evaluate(shape=None, points=None):
+                if shape is not None:
+                    calls.append(shape)
+                return fit(shape, points)
+            return evaluate
+
+        for policy, enabled in [("hybrid", True), ("hybrid", False), ("make_interp_spline", True)]:
+            calls.clear()
+            with self.subTest(policy=policy, enabled=enabled), patch.object(scan, "JOINT_REUSE", enabled), \
+                    patch.object(scan, "_radial_order", wraps=scan._radial_order) as sort, \
+                    patch.object(np.fft, "fft2", wraps=np.fft.fft2) as fft, \
+                    patch.object(scan, "_surface", side_effect=instrument):
+                run = scan._joint_sample(*args, cubic_backend=policy)
+                active = policy == "hybrid" and enabled
+                self.assertEqual(run["joint_reuse"], active)
+                self.assertEqual(len(run["history"]), 2)
+                self.assertEqual(sort.call_count, 1 if active else 2)
+                self.assertEqual(fft.call_count, 2)
+                self.assertEqual(calls, [grid.shape] * (2 if active else 3))
+                np.testing.assert_array_equal(run["accelerated_final"], run["joint_surface"](grid.shape))
+
+    def test_hybrid_preserves_probe_predictions(self):
+        grid = scan.ScanGrid(scan.k20_shape(5, "complex"), (0, 1), (0, 1))
+        reader, _ = scan.make_reader(grid, 5, "complex", settings=scan.antenna_settings())
+
+        def acquire(stage, rc):
+            return reader(*grid.xy(rc).T)
+
+        args = (grid, "complex", acquire, 2, 4, scan.RBF_MEMBERS, .99, 0, "all", None, None, 2048)
+        old = scan._joint_sample(*args, cubic_backend="hybrid", reuse=False)
+        new = scan._joint_sample(*args, cubic_backend="hybrid", reuse=True)
+        self.assertEqual(new["joint_method"], "local scattered cubic")
+        for k in ("coords", "stages", "accelerated_final"):
+            np.testing.assert_array_equal(old[k], new[k])
+        for a, b in zip(old["history"], new["history"], strict=True):
+            self.assertEqual(a["stage_fmax"], b["stage_fmax"])
+            self.assertEqual(a["check_nrmse"], b["check_nrmse"])
+            np.testing.assert_array_equal(a["mu_map"], b["mu_map"])
+        last = new["history"][-1]
+        idx = tuple(last["batches"][-1].T)
+        predicted = new["accelerated_final"]
+        self.assertFalse(np.shares_memory(predicted, last["mu_map"]))
+        np.testing.assert_array_equal(last["mu_map"][idx], new["measured"][idx])
+        self.assertTrue(np.any(predicted[idx] != last["mu_map"][idx]))
+        np.testing.assert_array_equal(predicted, new["joint_surface"](grid.shape))
+
     def test_two_band_decision(self):
         # The same band must have support on both axes.
         wide = (14, 2., 5.e-6, 3.e-5)
@@ -74,9 +197,16 @@ class BudgetTests(unittest.TestCase):
     def test_negative_rate_is_visible(self):
         self.assertLess(scan.measurement_stats(500,1,1,1)["avoidance_ratio"],0)
 
+    def fixed_dipole(self):
+        """Replay the same real Case 7 readings so separate scans receive identical inputs."""
+        read, info = scan.make_antenna(7, "real", scan.antenna_settings())
+        fixed = np.vectorize(scan._cached_measure(read), otypes=[float])
+        return patch.object(scan, "make_antenna", return_value=(fixed, info))
+
     def test_k20_per_function_and_model(self):
-        report = scan.run_configured(option=[7,13], value_type="real", scan_mode=0,
-            regression_model=0, compare_refit=False, verbose=False, scan_order=1)
+        with self.fixed_dipole():
+            report = scan.run_configured(option=[7,13], value_type="real", scan_mode=0,
+                regression_model=0, compare_refit=False, verbose=False, scan_order=1)
         self.assertEqual(len(report["mode_checks"]),4)
         for record in report["mode_checks"]:
             self.assertTrue(record["same_coordinates"] and record["same_prediction"])
@@ -161,15 +291,18 @@ class BudgetTests(unittest.TestCase):
         np.testing.assert_array_equal(measured["coords"],valid["coords"])
 
     def test_joint_full_run_matches_audit(self):
-        rows,trace = scan.joint_benchmark_pair(7,"real")
-        report = scan.run_configured(option=7, value_type="real", scan_mode=1,
-            regression_model=0, compare_refit=True,verbose=False)
+        with self.fixed_dipole():
+            rows,trace = scan.joint_benchmark_pair(7,"real")
+            report = scan.run_configured(option=7, value_type="real", scan_mode=1,
+                regression_model=0, compare_refit=True,verbose=False)
         for _,_,_,m,_,item in scan.iter_scans(report["experiments"]):
             expected = rows[m-1]
             self.assertEqual(expected["measured"],item["n_measured"])
             self.assertEqual(expected["f_max"],item["f_max"])
             self.assertEqual(expected["nrmse_final"],item["audit"]["nrmse_final"])
             self.assertEqual(expected["nrmse_k10"],item["audit"]["nrmse_k10"])
+            for key in ("accelerated_final", "accelerated_k10"):
+                np.testing.assert_array_equal(item[key], item["joint_surface"](item[key].shape))
             self.assertEqual(len(item["history"]),sum(h["model"]==expected["model"] for h in trace))
 
     def test_joint_undefined_frequency(self):

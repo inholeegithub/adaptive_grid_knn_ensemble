@@ -74,6 +74,8 @@ FMAX_MODE = 2                # 0 linear interpolation / 1 cubic without extra me
 SHOW_FMAX_DIAGNOSTICS = True # Plot measurement locations and residual energy versus frequency.
 # The reference is unknown until the scan finishes. Recheck both denominators afterwards.
 JOINT_CONTROL = True        # Combine spectral convergence and out-of-sample errors in adaptive mode.
+JOINT_CUBIC = "hybrid"       # Alternatives: "make_interp_spline", "RectBivariateSpline"
+JOINT_REUSE = True           # Hybrid only. Set False to repeat the original scan.
 JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
 BUDGET_CONTROL = True       # False restores the original acquisition and prediction path
 MIN_AVOIDANCE = .50
@@ -1946,15 +1948,49 @@ def _op(nodes, queries, k):
     return make_interp_spline(nodes,np.eye(len(nodes)),k=k if k%2 else k-1)(queries)
 
 
-def _surface(axes, values, degree, power=False):
+def _stage_cubic_backend(policy, stage):
+    """Select the grid transfer and cubic fit for a new acquisition stage."""
+    if policy == "hybrid":
+        return "RectBivariateSpline" if 4 <= stage <= 6 else "make_interp_spline"
+    if policy not in ("make_interp_spline", "RectBivariateSpline"):
+        raise ValueError("JOINT_CUBIC must be 'hybrid', 'make_interp_spline' or 'RectBivariateSpline'.")
+    return policy
+
+
+def _tensor_spline(axes, values, degree, cubic_backend):
+    """Return an evaluator for Cartesian grids or paired (y, x) queries."""
+    if degree == 3 and cubic_backend == "RectBivariateSpline" and min(map(len, axes)) >= 4:
+        from scipy.interpolate import RectBivariateSpline
+
+        def fit(part):
+            return RectBivariateSpline(*axes, part, kx=3, ky=3, s=0)
+
+        real = fit(values.real)
+        imag = fit(values.imag) if np.iscomplexobj(values) else None
+
+        def evaluate_rect(y, x, grid=True):
+            result = real(y, x, grid=grid)
+            if imag is not None:
+                result = result + 1j * imag(y, x, grid=grid)
+            return result
+        return evaluate_rect
+
+    def evaluate_tensor(y, x, grid=True):
+        a, b = [_op(u, q, degree) for u, q in zip(axes, (y, x))]
+        return a @ values @ b.T if grid else np.sum((a @ values) * b, axis=1)
+    return evaluate_tensor
+
+
+def _surface(axes, values, degree, power=False, *, cubic_backend="make_interp_spline"):
     """Build a tensor spline in normalized coordinates, also evaluable at off-grid locations."""
+    spline = _tensor_spline(axes, values, degree, cubic_backend)
+
     def evaluate(shape=None, points=None):
         if shape is not None:
             y,x = [np.linspace(0.,1.,n) for n in shape]
         else:
             y,x = points.T
-        a,b = [_op(u,q,degree) for u,q in zip(axes,(y,x))]
-        z = (a @ values @ b.T if shape is not None else np.sum((a @ values)*b,axis=1))
+        z = spline(y, x, grid=shape is not None)
         return np.sqrt(np.maximum(z,0.)) if power else z
     return evaluate
 
@@ -2025,8 +2061,13 @@ def _smooth_surface(axes, values):
 
 
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
-                  order, scope, origin, spacing, max_checks, on_stage=None):
+                  order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None):
     """Adaptive acquisition using only the grid, measured values and selected ensemble."""
+    if cubic_backend is None:
+        cubic_backend = JOINT_CUBIC
+    stage_cubic = _stage_cubic_backend(cubic_backend, 1)
+    reuse = cubic_backend == "hybrid" and (JOINT_REUSE if reuse is None else reuse)
+    radial_order = checked_surface = last_probes = None
     from scipy.linalg import qr
     from scipy.ndimage import zoom
     shape = grid.shape
@@ -2095,14 +2136,22 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         return _relative_error(surface(points=q/extent),z[tuple(q.T)]) if len(q) else None
 
     def checkpoint(surface,label,q,err,noise_rms=None,corrected=None):
-        nonlocal previous,limit
+        nonlocal previous,limit,radial_order,checked_surface,last_probes
         field = surface(shape)
-        # Each new check contributes to the spectrum after scoring the uncorrected prediction.
-        if len(q):
-            field[tuple(q.T)] = z[tuple(q.T)]
+        idx = tuple(q.T) if len(q) else None
+        if reuse:
+            checked_surface = surface
+            # Advanced indexing saves only the predictions that the spectral check replaces.
+            last_probes = (idx, field[idx]) if idx is not None else None
+        if idx is not None:
+            field[idx] = z[idx]
         tick = perf_counter()
+        freq = None
         try:
-            freq = _grid_f_max(field,*grid.lengths,fraction) if np.ptp(z[mask])!=0 else None
+            if np.ptp(z[mask]) != 0:
+                if reuse and radial_order is None:
+                    radial_order = _radial_order(shape, *grid.lengths)
+                freq = _grid_f_max(field, *grid.lengths, fraction, radial_order=radial_order)
         except FrequencyUnavailable:
             freq = None
         times["frequency"] += perf_counter()-tick
@@ -2143,7 +2192,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     model = _new_ensemble(grid,info,model_id,stride,configs)
     model.fit(pilot,z[tuple(pilot.T)],stage=1)
     times["fit"] += perf_counter()-tick
-    surface = _surface(normalized(axes),values,3)
+    surface = _surface(normalized(axes),values,3,cubic_backend=stage_cubic)
     label = "pilot spline"
     checkpoint(surface,label,[],None)
     stage,batches = 2,[]
@@ -2221,6 +2270,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     break
                 confirm = False
                 continue
+            stage_cubic = _stage_cubic_backend(cubic_backend, stage)
             if local:
                 if stage==3:
                     side = 45 if noisy else (21 if coarse else 41)
@@ -2235,19 +2285,21 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                         reason = "resolution or budget"
                         break
                     fine = [_nodes(n,side) for n in shape]
-                    a,b = [_op(u,v,3) for u,v in zip(axes,fine)]
                     if noisy:
+                        a,b = [_op(u,v,3) for u,v in zip(axes,fine)]
                         # Use higher order in the interior, retaining cubic edges to avoid ringing.
                         for op,u,v in zip((a,b),axes,fine):
                             op[10:-10] = _op(u,v[10:-10],5)
-                    if noisy and np.iscomplexobj(values):
-                        angles = np.unwrap(np.unwrap(np.angle(values),axis=0),axis=1)
-                        if np.max(abs(np.diff(angles,axis=0)))<=np.pi:
-                            updated = (a @ abs(values) @ b.T)*np.exp(1j*(a @ angles @ b.T))
+                        if np.iscomplexobj(values):
+                            angles = np.unwrap(np.unwrap(np.angle(values),axis=0),axis=1)
+                            if np.max(abs(np.diff(angles,axis=0)))<=np.pi:
+                                updated = (a @ abs(values) @ b.T)*np.exp(1j*(a @ angles @ b.T))
+                            else:
+                                updated = a @ values @ b.T
                         else:
                             updated = a @ values @ b.T
                     else:
-                        updated = a @ values @ b.T
+                        updated = _tensor_spline(axes, values, 3, stage_cubic)(*fine)
                     sharp = abs(values-gaussian_filter(values,.7))
                     priority = zoom(gaussian_filter(sharp,.65),side/len(values),order=1)
                     priority[::2,::2] = -1
@@ -2267,8 +2319,6 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     known = mask[np.ix_(*fine)]
                     updated[known] = z[np.ix_(*fine)][known]
                     axes,values = fine,updated
-                surface = _surface(normalized(axes),values,3)
-                label = "local spline"
                 if not noisy and side>=257:
                     from scipy.interpolate import CloughTocher2DInterpolator
                     xy = np.argwhere(mask & np.isfinite(z))
@@ -2278,6 +2328,9 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                             return fit(points)
                         return fit(np.linspace(0,1,shape[0])[:,None],np.linspace(0,1,shape[1])[None,:])
                     surface,label = scattered,"local scattered cubic"
+                else:
+                    surface = _surface(normalized(axes),values,3,cubic_backend=stage_cubic)
+                    label = "local spline"
                 q = probes(32)
                 read(q)
                 err = score(surface,q)
@@ -2326,7 +2379,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     values[rest] = c @ np.linalg.pinv(p[:,keep],rcond=1.e-11) @ p
                     values[np.ix_(rest,keep)] = c
                     for k in (3,5,7,9,13,17):
-                        trial = _surface(normalized(axes),values.T if transpose else values,k,power)
+                        trial = _surface(normalized(axes),values.T if transpose else values,k,power,
+                                         cubic_backend=stage_cubic)
                         error = score(trial,train_check)
                         candidates.append((error if error is not None else np.inf,k,trial,power))
                 err,degree,surface,power = min(candidates,key=lambda t:t[0])
@@ -2343,7 +2397,13 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 reason = "stable"
                 break
             confirm = err is not None and err<=NRMSE_TARGET
-    field = surface(shape)
+    if reuse and surface is checked_surface:
+        field = history[-1]["mu_map"].copy(order="K")
+        if last_probes is not None:
+            idx, predictions = last_probes
+            field[idx] = predictions
+    else:
+        field = surface(shape)
     f = history[-1]["stage_fmax"]
     n = count()
     final = _grid_counts(grid.nx,grid.ny,n)
@@ -2358,7 +2418,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         stages=np.repeat([h["stage"] for h in history],[h["new_measured"] for h in history]),
         budget=limit,controlled=True,stop_reason=reason,phase_info=info,timing=times,
         final_grid=final,frequency_note=None if f else "No usable spectrum",energy_fraction=fraction,
-        joint_surface=surface,joint_method=label,accelerated_final=field,scan_order=order,order_scope=scope,
+        joint_surface=surface,joint_method=label,cubic_backend=cubic_backend,joint_reuse=reuse,
+        accelerated_final=field,scan_order=order,order_scope=scope,
         scan_center=origin,turn_spacing=spacing,order_name=SCAN_ORDER_NAMES[order],model=model)
 
 
@@ -2759,29 +2820,38 @@ def estimate_ground_truth_f_max(field, Lx, Ly, energy_fraction=0.99):
     return _grid_f_max(field, Lx, Ly, energy_fraction)
 
 
-def _grid_f_max(field, Lx, Ly, energy_fraction):
+def _grid_f_max(field, Lx, Ly, energy_fraction, *, radial_order=None):
     """For both inputs, remove the weighted mean, apply a Hann window and accumulate radial energy from a 2D FFT."""
-    freq,cumulative = _radial_energy(field,Lx,Ly)
+    freq,cumulative = _radial_energy(field, Lx, Ly, radial_order=radial_order)
     return float(freq[np.searchsorted(cumulative, energy_fraction*cumulative[-1])])
 
 
-def _radial_energy(field,Lx,Ly):
+def _radial_order(shape, Lx, Ly):
+    """Compute the fixed frequency radii and their permutation for one input grid."""
+    H, W = shape
+    fx = np.fft.fftfreq(W, d=Lx / (W - 1))
+    fy = np.fft.fftfreq(H, d=Ly / (H - 1))
+    freq = np.hypot(fx[None, :], fy[:, None]).ravel()
+    order = np.argsort(freq)
+    return freq[order], order
+
+
+def _radial_energy(field, Lx, Ly, *, radial_order=None):
     H, W = field.shape
     window = np.outer(np.hanning(H), np.hanning(W))
     centered = field - np.average(field, weights=window)
     power = np.abs(np.fft.fft2(centered * window)) ** 2
     power[0, 0] = 0.0
 
-    fx = np.fft.fftfreq(W, d=Lx / (W - 1))
-    fy = np.fft.fftfreq(H, d=Ly / (H - 1))
-    freq = np.hypot(fx[None, :], fy[:, None]).ravel()
-    order = np.argsort(freq)
+    if radial_order is None:
+        radial_order = _radial_order(field.shape, Lx, Ly)
+    freq, order = radial_order
     cumulative = np.cumsum(power.ravel()[order])
     if not np.isfinite(cumulative[-1]):
         raise FrequencyUnavailable("Spectral energy overflow prevents estimation of f_max.")
     if cumulative[-1] <= 0:
         raise FrequencyUnavailable("No signal energy remains after windowing.")
-    return freq[order], cumulative
+    return freq, cumulative
 
 
 def _grid_counts(nx, ny, n_measured):
