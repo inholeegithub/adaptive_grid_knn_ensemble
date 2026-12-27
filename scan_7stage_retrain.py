@@ -75,7 +75,9 @@ SHOW_FMAX_DIAGNOSTICS = True # Plot measurement locations and residual energy ve
 # The reference is unknown until the scan finishes. Recheck both denominators afterwards.
 JOINT_CONTROL = True        # Combine spectral convergence and out-of-sample errors in adaptive mode.
 JOINT_CUBIC = "hybrid"       # Alternatives: "make_interp_spline", "RectBivariateSpline"
-JOINT_REUSE = True           # Hybrid only. Set False to repeat the original scan.
+JOINT_REUSE = True           # Reuse the frequency order and final predictions in Hybrid.
+JOINT_EARLY_LOCAL = True    # Check local convergence one stage earlier.
+JOINT_ADAPTIVE_ORDER = False # Set True to select cubic or quintic transfer on fresh probes.
 JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
 BUDGET_CONTROL = True       # False restores the original acquisition and prediction path
 MIN_AVOIDANCE = .50
@@ -2060,11 +2062,33 @@ def _smooth_surface(axes, values):
     return evaluate, sigma
 
 
+def _local_transfer(axes, fine, values, degree, noisy, cubic_backend):
+    """Interpolate the previous working grid, without inserting the new readings."""
+    if degree == 3 and not noisy:
+        return _tensor_spline(axes, values, 3, cubic_backend)(*fine)
+    ops = [_op(u, v, 3) for u, v in zip(axes, fine)]
+    if degree == 5:
+        # Leave a cubic boundary strip to limit ringing.
+        for op, u, v in zip(ops, axes, fine):
+            op[10:-10] = _op(u, v[10:-10], 5)
+    a, b = ops
+    if noisy and np.iscomplexobj(values):
+        angles = np.unwrap(np.unwrap(np.angle(values), axis=0), axis=1)
+        if np.max(abs(np.diff(angles, axis=0))) <= np.pi:
+            return (a @ abs(values) @ b.T)*np.exp(1j*(a @ angles @ b.T))
+    return a @ values @ b.T
+
+
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
-                  order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None):
+                  order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None,
+                  early_local=None, adaptive_order=None):
     """Adaptive acquisition using only the grid, measured values and selected ensemble."""
     if cubic_backend is None:
         cubic_backend = JOINT_CUBIC
+    early_local = JOINT_EARLY_LOCAL if early_local is None else early_local
+    adaptive_order = JOINT_ADAPTIVE_ORDER if adaptive_order is None else adaptive_order
+    if not all(isinstance(flag, (bool, np.bool_)) for flag in (early_local, adaptive_order)):
+        raise ValueError("early_local and adaptive_order must be booleans.")
     stage_cubic = _stage_cubic_backend(cubic_backend, 1)
     reuse = cubic_backend == "hybrid" and (JOINT_REUSE if reuse is None else reuse)
     radial_order = checked_surface = last_probes = None
@@ -2135,7 +2159,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     def score(surface,q):
         return _relative_error(surface(points=q/extent),z[tuple(q.T)]) if len(q) else None
 
-    def checkpoint(surface,label,q,err,noise_rms=None,corrected=None):
+    def checkpoint(surface,label,q,err,noise_rms=None,corrected=None, *, transfer=None):
         nonlocal previous,limit,radial_order,checked_surface,last_probes
         field = surface(shape)
         idx = tuple(q.T) if len(q) else None
@@ -2175,6 +2199,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  stage_fmax=freq,check_nrmse=err,noise_rms=noise_rms,corrected_check=corrected,frequency_change=delta,method=label,
                  budget=limit,reserved=0,available=max(0,limit-before),budget_overrun=max(0,count()-limit),
                  **feedback)
+        if transfer is not None:
+            h.update(transfer)
         history.append(h)
         if on_stage:
             on_stage(h)
@@ -2213,6 +2239,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     active = np.array([np.ptp(values,axis=j).any() or crest[j]>0 for j in (0,1)])
     noisy,tail_weight = _profile_policy(lines)
     local = (max(crest)>4 or noisy) and active.all()
+    original_min_stage = 5 if noisy else 6
+    local_min_stage = original_min_stage - int(early_local)
     # Broad spectral tails indicate possible noise. Concentrated curvature favors local refinement.
     # Start one octave coarser for sparse, high-contrast residuals to localize before densifying.
     coarse = local and not noisy and err is not None and err>.2
@@ -2271,7 +2299,10 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 confirm = False
                 continue
             stage_cubic = _stage_cubic_backend(cubic_backend, stage)
+            transfer = None
             if local:
+                compare = False
+                scattered_fit = False
                 if stage==3:
                     side = 45 if noisy else (21 if coarse else 41)
                     axes = [_nodes(n,side) for n in shape]
@@ -2285,21 +2316,6 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                         reason = "resolution or budget"
                         break
                     fine = [_nodes(n,side) for n in shape]
-                    if noisy:
-                        a,b = [_op(u,v,3) for u,v in zip(axes,fine)]
-                        # Use higher order in the interior, retaining cubic edges to avoid ringing.
-                        for op,u,v in zip((a,b),axes,fine):
-                            op[10:-10] = _op(u,v[10:-10],5)
-                        if np.iscomplexobj(values):
-                            angles = np.unwrap(np.unwrap(np.angle(values),axis=0),axis=1)
-                            if np.max(abs(np.diff(angles,axis=0)))<=np.pi:
-                                updated = (a @ abs(values) @ b.T)*np.exp(1j*(a @ angles @ b.T))
-                            else:
-                                updated = a @ values @ b.T
-                        else:
-                            updated = a @ values @ b.T
-                    else:
-                        updated = _tensor_spline(axes, values, 3, stage_cubic)(*fine)
                     sharp = abs(values-gaussian_filter(values,.7))
                     priority = zoom(gaussian_filter(sharp,.65),side/len(values),order=1)
                     priority[::2,::2] = -1
@@ -2315,11 +2331,26 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     quota = min(limit-count()-64,quota)
                     idx = np.argsort(-priority.ravel(),kind="stable")[:quota]
                     i,j = np.unravel_index(idx,priority.shape)
-                    read(np.column_stack((fine[0][i],fine[1][j])))
+                    read(np.column_stack((fine[0][i], fine[1][j])))
+                    # Both candidates must use precisely the same readings, before any probes.
                     known = mask[np.ix_(*fine)]
-                    updated[known] = z[np.ix_(*fine)][known]
-                    axes,values = fine,updated
-                if not noisy and side>=257:
+                    observations = z[np.ix_(*fine)][known]
+                    degree = 5 if noisy else 3
+                    scattered_fit = not noisy and side >= 257
+                    compare = (adaptive_order and not scattered_fit and
+                               min(checks, limit-count(), mask.size-count()) >= 32)
+                    candidates = {}
+                    for k in ((3, 5) if compare else (degree,)):
+                        updated = _local_transfer(axes, fine, values, k, noisy, stage_cubic)
+                        updated[known] = observations
+                        candidates[k] = updated
+                    axes, values = fine, candidates[degree]
+                    transfer = dict(transfer_degree=degree, transfer_nrmse={}, transfer_n=0)
+                if compare:
+                    fits = {k: _surface(normalized(axes), v, 3, cubic_backend=stage_cubic)
+                            for k, v in candidates.items()}
+                    label = "local spline"
+                elif scattered_fit:
                     from scipy.interpolate import CloughTocher2DInterpolator
                     xy = np.argwhere(mask & np.isfinite(z))
                     fit = CloughTocher2DInterpolator(xy/extent,z[tuple(xy.T)])
@@ -2333,6 +2364,14 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     label = "local spline"
                 q = probes(32)
                 read(q)
+                if compare:
+                    # Stratified probes select the transfer. Only the other half tests convergence.
+                    tune, q = q[::2], q[1::2]
+                    scores = {k: score(fit, tune) for k, fit in fits.items()}
+                    degree = 5 if scores[5] is not None and scores[5] < scores[3] else 3
+                    values, surface = candidates[degree], fits[degree]
+                    transfer.update(transfer_degree=degree, transfer_nrmse=scores, transfer_n=len(tune))
+                    del fits
                 err = score(surface,q)
             else:
                 if stage==3:
@@ -2387,13 +2426,16 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 q = q[1::2]
                 err = score(surface,q)
                 label = f"cross spline {degree}" + (" power" if power else "")
-            done = checkpoint(surface,label,q,err)
-            # Do not declare sparse peaks resolved on a single coarse holdout.
-            if local and stage<(5 if noisy else 6):
-                continue
+            done = checkpoint(surface,label,q,err,transfer=transfer)
             change = history[-1]["frequency_change"]
-            if done or (noisy and local and change is not None and change<=FMAX_REL_TOL
-                        and err is not None and err<=NRMSE_TARGET):
+            noisy_pass = (noisy and local and change is not None and change <= FMAX_REL_TOL
+                          and err is not None and err <= NRMSE_TARGET)
+            # An early exit needs both tests on a genuine refinement. Do not freeze a
+            # still-changing surface by scheduling a premature confirmation batch.
+            if local and stage < original_min_stage:
+                if stage < local_min_stage or len(q) < 16 or not (done or noisy_pass):
+                    continue
+            if done or noisy_pass:
                 reason = "stable"
                 break
             confirm = err is not None and err<=NRMSE_TARGET
@@ -2419,6 +2461,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         budget=limit,controlled=True,stop_reason=reason,phase_info=info,timing=times,
         final_grid=final,frequency_note=None if f else "No usable spectrum",energy_fraction=fraction,
         joint_surface=surface,joint_method=label,cubic_backend=cubic_backend,joint_reuse=reuse,
+        early_local=early_local,adaptive_order=adaptive_order,
+        local_min_stage=local_min_stage if local and not smooth else None,
         accelerated_final=field,scan_order=order,order_scope=scope,
         scan_center=origin,turn_spacing=spacing,order_name=SCAN_ORDER_NAMES[order],model=model)
 
@@ -3090,7 +3134,8 @@ def scan_summary(result):
     summary = {key: result[key] for key in keys}
     summary.update(audit=result.get("audit"),stop_reason=result.get("stop_reason"))
     summary["k"] = summary["oversampling_factor"]
-    for key in ("n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
+    for key in ("early_local","adaptive_order","local_min_stage",
+                "n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
                 "f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
                 "fmax_check_ratio", "fmax_pilot_n", "fmax_change_pct", "fmax_status", "fmax_checkpoint",
                 "option", "scan_mode", "function_name", "var_threshold", "threshold_info", "threshold_policy", "policy_name", "final_threshold",
@@ -3723,6 +3768,16 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
               f"  |  Cumulative {h['cum_measured']:6,d}"
               f"  |  T {h['var_threshold']:.5g} → {h['next_threshold']:.5g}")
 
+        if h.get("transfer_n"):
+            scores = h["transfer_nrmse"]
+
+            def as_pct(value):
+                return "undefined" if value is None else f"{100*value:.5g}%"
+
+            print(f"    Transfer NRMSE on {h['transfer_n']} probes: cubic {as_pct(scores[3])}, "
+                  f"quintic {as_pct(scores[5])} | Selected degree {h['transfer_degree']} | "
+                  f"Stopping NRMSE on {h['checked']} other probes: {as_pct(h['check_nrmse'])}")
+
     # Both modes use only observed values for training, candidate selection and frequency estimation.
     read_log = getattr(reader, "_scan_reads", None)
     offset = 0 if read_log is None else len(read_log)
@@ -4015,8 +4070,11 @@ def stage_rows(cases):
                         record["prior_"+name+"_rmse"]=h["prior_rmse"].get(name)
                         record["feedback_"+name+"_rmse"]=h["feedback_rmse"].get(name)
                         record["target_"+name]=r["error_reference"].get(name)
-                    for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun"):
+                    for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun",
+                                "transfer_degree", "transfer_n", "checked"):
                         record[key] = h.get(key)
+                    for degree in (3, 5):
+                        record[f"transfer_{degree}_nrmse"] = h.get("transfer_nrmse", {}).get(degree)
                     out.append(record)
     return out
 
@@ -4344,14 +4402,19 @@ def joint_benchmark_pair(n, mode):
                     prediction_grid_k10=target)
         scan["ground_truth_k10"] = _reference_k10(scan,target,read)[0]
         _audit_scan(scan)
-        key = dict(option=n, model=MODEL_NAMES[model], value_type=mode)
+        key = dict(option=n, model=MODEL_NAMES[model], value_type=mode,
+                   early_local=scan["early_local"], adaptive_order=scan["adaptive_order"],
+                   cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"])
         row = dict(**key,ny=grid.ny,nx=grid.nx,k10_ny=target.ny,k10_nx=target.nx,
                    measured=count,avoidance_pct=100*scan["avoidance_ratio"],
+                   stages=len(scan["history"]),local_min_stage=scan["local_min_stage"],
                    f_max=scan["f_max"],truth_f_max=freq,frequency_error_pct=scan["f_max_relative_error_pct"],
                    stop=scan["stop_reason"],**scan["audit"])
         result.append(row)
         for h in scan["history"]:
             stages.append(dict(**key,stage=h["stage"],method=h["method"],measured=h["cum_measured"],
+                               new=h["new_measured"],checked=h["checked"],transfer_degree=h.get("transfer_degree"),
+                               transfer_n=h.get("transfer_n",0),
                                f_max=h["stage_fmax"],change=h["frequency_change"],check=h["check_nrmse"],
                                nrmse=_relative_error(h["mu_map"],truth)))
         print(n,mode,model,count,row["nrmse_final"],row["strict_pass"],row["stop"],flush=True)
@@ -4389,7 +4452,8 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2):
         rows.append(dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
                          error=error,amp=_rmse(abs(pred),abs(truth)),
                          phase=np.sqrt(np.mean(np.angle(pred[valid]*truth[valid].conj())**2)),
-                         method=scan["joint_method"],check=last["check_nrmse"],
+                         early_local=scan["early_local"],adaptive_order=scan["adaptive_order"],
+                         stages=last["stage"],method=scan["joint_method"],check=last["check_nrmse"],
                          corrected=last["corrected_check"],sigma=last["noise_rms"],
                          stop=scan["stop_reason"],freq=scan["f_max"],seed=seed,reference_f=reference_f,
                          estimated_A=estimated,input_error=100*_relative_error(scan["accelerated_final"],clean),
@@ -4433,6 +4497,7 @@ def benchmark_case(number, model, mode, shape="k20"):
                 baseline_final=old_final,baseline_same_k10=old_k10,
                 ensemble_final=_relative_error(current["prediction"],current["ground_truth"]),
                 ensemble_k10=_relative_error(current["prediction_k10"],current["ground_truth_k10"]),
+                early_local=current.get("early_local"),adaptive_order=current.get("adaptive_order"),
                 stages=len(current["history"]),stop=current["stop_reason"],
                 k10_nx=spec["nx"] if spec else None,k10_ny=spec["ny"] if spec else None,**audit,
                 maintained=maintained,joint_pass=maintained and audit["avoidance_pass"])

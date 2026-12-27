@@ -33,6 +33,8 @@ class BudgetTests(unittest.TestCase):
             rect = scan._surface(*args, cubic_backend="RectBivariateSpline")
             np.testing.assert_array_equal(rect(points=q), scan._surface(*args)(points=q))
 
+    @patch.object(scan, "JOINT_EARLY_LOCAL", False)
+    @patch.object(scan, "JOINT_ADAPTIVE_ORDER", False)
     def test_joint_cubic_case5(self):
         grid = scan.ScanGrid(scan.k20_shape(5, "complex"), (0, 1), (0, 1))
         reader, _ = scan.make_reader(grid, 5, "complex", settings=scan.antenna_settings())
@@ -113,6 +115,8 @@ class BudgetTests(unittest.TestCase):
                 self.assertEqual(calls, [grid.shape] * (2 if active else 3))
                 np.testing.assert_array_equal(run["accelerated_final"], run["joint_surface"](grid.shape))
 
+    @patch.object(scan, "JOINT_EARLY_LOCAL", False)
+    @patch.object(scan, "JOINT_ADAPTIVE_ORDER", False)
     def test_hybrid_preserves_probe_predictions(self):
         grid = scan.ScanGrid(scan.k20_shape(5, "complex"), (0, 1), (0, 1))
         reader, _ = scan.make_reader(grid, 5, "complex", settings=scan.antenna_settings())
@@ -137,6 +141,87 @@ class BudgetTests(unittest.TestCase):
         np.testing.assert_array_equal(last["mu_map"][idx], new["measured"][idx])
         self.assertTrue(np.any(predicted[idx] != last["mu_map"][idx]))
         np.testing.assert_array_equal(predicted, new["joint_surface"](grid.shape))
+
+    def local_case(self, number, mode, *, checks=2048, **policy):
+        grid = scan.ScanGrid(scan.k20_shape(number, mode), (0, 1), (0, 1))
+        reader, _ = scan.make_reader(grid, number, mode, settings=scan.antenna_settings())
+
+        def acquire(stage, rc):
+            return reader(*grid.xy(rc).T)
+
+        return scan._joint_sample(grid, mode, acquire, 2, 4, scan.RBF_MEMBERS, .99,
+                                  0, "all", None, None, checks, **policy)
+
+    def test_default_local_stop_keeps_prescribed_order(self):
+        run = self.local_case(1, "real")
+        self.assertTrue(run["early_local"])
+        self.assertFalse(run["adaptive_order"])
+        last = run["history"][-1]
+        self.assertEqual((last["stage"], run["n_measured"]), (4, 3652))
+        self.assertEqual((last["transfer_degree"], last["transfer_n"], last["checked"]), (5, 0, 32))
+        self.assertEqual(last["transfer_nrmse"], {})
+        idx = tuple(last["batches"][-1].T)
+        self.assertAlmostEqual(scan._relative_error(run["accelerated_final"][idx], run["measured"][idx]),
+                               last["check_nrmse"], places=12)
+
+    def test_local_stop_does_not_reuse_selection_points(self):
+        original = self.local_case(1, "real", early_local=False, adaptive_order=False)
+        revised = self.local_case(1, "real", adaptive_order=True)
+        self.assertEqual((len(original["history"]), original["n_measured"]), (5, 4264))
+        self.assertEqual((len(revised["history"]), revised["n_measured"]), (4, 3652))
+        self.assertEqual(revised["stop_reason"], "stable")
+        np.testing.assert_array_equal(revised["coords"], original["coords"][:3652])
+        last = revised["history"][-1]
+        self.assertEqual((last["transfer_n"], last["checked"]), (16, 16))
+        self.assertEqual(last["transfer_degree"], 3)
+        self.assertLess(last["transfer_nrmse"][3], last["transfer_nrmse"][5])
+        q = last["batches"][-1]
+        predicted = revised["accelerated_final"]
+        np.testing.assert_array_equal(predicted, revised["joint_surface"](predicted.shape))
+        for points, expected in ((q[::2], last["transfer_nrmse"][3]), (q[1::2], last["check_nrmse"])):
+            idx = tuple(points.T)
+            self.assertAlmostEqual(scan._relative_error(predicted[idx], revised["measured"][idx]),
+                                   expected, places=12)
+        control = last["mu_map"]
+        np.testing.assert_array_equal(control[tuple(q[::2].T)], predicted[tuple(q[::2].T)])
+        np.testing.assert_array_equal(control[tuple(q[1::2].T)], revised["measured"][tuple(q[1::2].T)])
+
+    def test_local_order_and_frequency_guard(self):
+        run = self.local_case(1, "complex", adaptive_order=True)
+        self.assertEqual([h["transfer_degree"] for h in run["history"][3:]], [5, 3])
+        self.assertGreater(run["history"][3]["frequency_change"], scan.FMAX_REL_TOL)
+        for h in run["history"][3:]:
+            scores = h["transfer_nrmse"]
+            self.assertEqual(h["transfer_degree"], min(scores, key=scores.get))
+        self.assertEqual(run["stop_reason"], "stable")
+        run = self.local_case(5, "real", adaptive_order=True)
+        self.assertGreater(run["history"][4]["frequency_change"], scan.FMAX_REL_TOL)
+        self.assertEqual(run["history"][5]["method"], "local scattered cubic")
+        self.assertEqual(run["history"][5]["transfer_n"], 0)
+
+    def test_local_early_stop_without_extra_measurements(self):
+        old = self.local_case(5, "complex", early_local=False, adaptive_order=False)
+        new = self.local_case(5, "complex")
+        self.assertEqual((len(old["history"]), len(new["history"])), (6, 5))
+        last = new["history"][-1]
+        self.assertEqual((last["transfer_degree"], last["transfer_n"], last["checked"]), (3, 0, 32))
+        np.testing.assert_array_equal(new["coords"], old["coords"][:new["n_measured"]])
+        self.assertEqual(new["stop_reason"], "stable")
+        self.assertEqual(new["n_measured"], np.unique(new["coords"], axis=0).shape[0])
+        self.assertEqual(new["n_measured"], old["history"][4]["cum_measured"])
+        self.assertLessEqual(new["history"][-1]["check_nrmse"], scan.JOINT_ERROR)
+        self.assertLessEqual(new["history"][-1]["frequency_change"], scan.FMAX_REL_TOL)
+        other = self.local_case(5, "complex", reuse=False)
+        np.testing.assert_array_equal(other["coords"], new["coords"])
+        np.testing.assert_array_equal(other["accelerated_final"], new["accelerated_final"])
+
+    def test_short_probe_budget_preserves_fixed_order(self):
+        # After 24 pilot checks and 32 stage-3 checks only eight probes remain.
+        run = self.local_case(1, "real", checks=64, adaptive_order=True)
+        last = run["history"][-1]
+        self.assertEqual((last["stage"], last["transfer_n"], last["checked"]), (4, 0, 8))
+        self.assertEqual(last["transfer_degree"], 5)
+        self.assertEqual(run["stop_reason"], "budget")
 
     def test_two_band_decision(self):
         # The same band must have support on both axes.

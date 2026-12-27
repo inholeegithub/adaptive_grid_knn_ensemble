@@ -1,13 +1,13 @@
 # Seven-stage adaptive grid scanning
 
-Estimate a real or complex field from a subset of points on a two-dimensional grid. **Multi-KNN** and **Multi-RBF** use the spread of their predictions to help decide where to measure next. After stage 7, the program estimates the effective maximum spatial frequency, `f_max`, and can reuse the extra frequency measurements to refit the model.
+Estimate a real or complex field from a subset of points on a two-dimensional grid. **Multi-KNN** and **Multi-RBF** use the spread of their predictions to help decide where to measure next. The joint controller estimates the effective maximum spatial frequency, `f_max`, at each stage and stops after at most seven stages.
 
 - Open [the Jupyter notebook](scan_7stage_retrain.ipynb) to configure a scan, inspect maps and compare errors.
 - Use [the Python script](scan_7stage_retrain.py) for repeatable command-line runs or import it into another program.
 
 Both entry points can run the built-in examples without an instrument.
 
-[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
+[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
 
 ## Quick start
 
@@ -31,18 +31,18 @@ Open `scan_7stage_retrain.ipynb`, edit the **first code cell**, then choose **Ru
 
 | Setting | Notebook example | Python script defaults |
 |---|---|---|
-| Function | 13 · Multiscale defects | 10 · Diagonal crack and pinholes |
+| Function | 5 · Multiscale defects | 2 · Diagonal crack and pinholes |
 | Model | Multi-KNN | Compare both models |
 | Visit order | Concentric rings | Original order |
-| Grid for the example above | 513 × 513 | 513 × 513 |
+| Default complex grid | 563 × 563 | 1359 × 1359 |
 | Signal | Complex | Complex |
 
-**Check `SCAN_MODE` before running.** The Windows notebook was saved in measurement-only mode (`2`). The Python script and the distributed validation example use `1`. The first code cell determines how the next notebook run behaves.
+**Check `SCAN_MODE` before running.** The notebook and the script default to validation (`1`). The first code cell determines how the next notebook run behaves.
 
-To display ground truth, predicted fields, absolute errors and RMSE for function 13, set these values in the first code cell.
+To display ground truth, predicted fields, absolute errors and RMSE for function 5, set these values in the first code cell.
 
 ```python
-OPTION = 13
+OPTION = 5
 SCAN_MODE = 1
 FUNCTION_MODES = {}
 REGRESSION_MODEL = 1
@@ -53,7 +53,7 @@ SHOW_PLOTS = True
 SHOW_ERROR_VS_SIGMA = True
 ```
 
-**Notebook grid overrides.** Selecting the single ID `10` sets `GRID_SHAPE = (713, 713)`. Selecting `11` sets it to `(743, 743)`. Edit the corresponding conditional assignment to change that size. A list such as `[10, 11]` uses the shared grid. In the script, use `--shape NY NX` to set the grid explicitly.
+**Grid size.** Both entry points use `GRID_SHAPE = "k20"` for a case-specific grid. Use a pair of dimensions in the notebook or `--shape NY NX` in the script to override it.
 
 ## Choose a scan
 
@@ -71,23 +71,23 @@ Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 
 
 ### Function IDs
 
-Set `OPTION` to one ID, a list such as `[2, 3, 4]`, or `"all"`. The legacy value `0` runs only functions 1–4. **`"all"` includes any registered instruments.**
+Set `OPTION` to one ID, a list such as `[2, 3, 4]`, or `"all"`. The legacy value `0` runs only functions 1–5. **`"all"` includes any registered instruments.**
 
 | ID | Source | What to inspect |
 |---:|---|---|
 | 1 | Synthetic signal | Circular step, fringes, local defects and noise |
-| 2 | Planar antenna array | Beam shape and sidelobes |
-| 3 | Single dipole antenna | Spatial decay and curved phase |
-| 4 | Rectangular aperture antenna | Diffraction and field minima |
-| 5 | User-defined function | Linear example or a custom source |
-| 6 | Two-plane-wave interference | Fringe spacing and contrast |
-| 7 | Rectangular waveguide, TE₁₀ | Transverse field profile |
-| 8 | Focused circular aperture | Narrow focal spot |
-| 9 | Planar array with feed errors | Changes relative to function 2 |
-| 10 | Diagonal crack and two pinholes | Small features missed by a coarse scan |
-| 11 | Localized spatial chirp | Spatial frequency that varies across the field |
-| 12 | Phase vortex pair | Phase wrapping near amplitude nulls |
-| 13 | Multiscale defects | Peaks and depressions of different widths |
+| 2 | Diagonal crack and two pinholes | Small features missed by a coarse scan |
+| 3 | Localized spatial chirp | Spatial frequency that varies across the field |
+| 4 | Phase vortex pair | Phase wrapping near amplitude nulls |
+| 5 | Multiscale defects | Peaks and depressions of different widths |
+| 6 | Planar antenna array | Beam shape and sidelobes |
+| 7 | Single dipole antenna | Spatial decay and curved phase |
+| 8 | Rectangular aperture antenna | Diffraction and field minima |
+| 9 | Two-plane-wave interference | Fringe spacing and contrast |
+| 10 | Rectangular waveguide, TE₁₀ | Transverse field profile |
+| 11 | Focused circular aperture | Narrow focal spot |
+| 12 | Planar array with feed errors | Changes relative to function 6 |
+| 13 | User-defined function | Linear example or a custom source |
 
 `VALUE_TYPE = "complex"` provides amplitude and phase. Use `"real"` for a single scalar. The electric-field examples use meters and V/m. Their real-valued output is the field magnitude.
 
@@ -96,87 +96,149 @@ Set `OPTION` to one ID, a list such as `[2, 3, 4]`, or `"all"`. The legacy value
 Run Multi-RBF in measurement-only mode using a built-in source. Cubic interpolation uses the seven-stage measurements without extra frequency probes.
 
 ```bash
-python scan_7stage_retrain.py --option 13 --scan-mode 2 --model 2 --shape 65 65 --fmax-mode 1 --no-compare-refit --no-plots --output pure
+python scan_7stage_retrain.py --option 5 --scan-mode 2 --model 2 --shape 65 65 --fmax-mode 1 --no-compare-refit --no-plots --output pure
 ```
 
-Compare both models on the same 513 × 513 input grid for function 10. Save figures and refit comparisons in a separate folder.
+Compare both models on the same 513 × 513 input grid for function 2. Save figures and refit comparisons in a separate folder.
 
 ```bash
-python scan_7stage_retrain.py --option 10 --scan-mode 1 --model 0 --shape 513 513 --fmax-mode 2 --fmax-refit 2 --compare-refit --plots --output crack
+python scan_7stage_retrain.py --option 2 --scan-mode 1 --model 0 --shape 513 513 --fmax-mode 2 --fmax-refit 2 --compare-refit --plots --output crack
 ```
 
 Run `python scan_7stage_retrain.py --help` for all flags. Choose a fresh output folder for each experiment you want to keep.
 
 ## How the scan selects points
 
-1. **Stage 1** measures a coarse grid. With `PHASE_CORRECTION = 4`, the program selects a phase model from the initial complex readings. Options `0` through `3` select no correction, a plane wave, a spherical wave or a quadratic phase model.
-2. **Stage 2** checks cell centers when `CENTER_CHECK = True`. Batch mode reads all centers. Adaptive mode starts with a pilot sample controlled by `PILOT_FRACTION` and uses the observed errors to decide which other centers to read.
-3. **Stages 3–7** refine the scan using ensemble variance and local signal variation. `VAR_THRESHOLD = "auto"` calibrates the initial threshold for each model. The dynamic policy updates it using errors observed at newly measured points.
+1. **Stage 1** measures the pilot grid and fits the ensemble. For complex fields, phase correction can select a phase model from these readings.
+2. **Stage 2** uses two central profiles and fresh checks to choose between local refinement, sampling rows and columns, and spectral smoothing.
+3. **Stages 3–7** update the reconstruction and bandwidth estimate. The controller checks prediction errors at new positions before deciding whether to stop.
 
 `ORDER_SCOPE = "all"` orders every batch. `"centers"` limits reordering to cell centers. `SHOW_ROUTE = True` compares paths over the same coordinates without taking new measurements. A time-varying signal can give different readings when the visit order changes.
 
-### Reuse frequency order and final predictions in Hybrid
+### Earlier local stopping and interpolation order
 
-With `JOINT_CUBIC = "hybrid"`, the Python script and notebook enable `JOINT_REUSE = True` by default. Set it to `False` to run the original Hybrid. The two fixed cubic policies are unchanged.
+The script, notebook and benchmark drivers use **Early only** from Table 26 by default. The two switches are independent.
 
-Each scan sorts the radial frequencies once for its input grid. Every stage still computes the FFT, energy spectrum and frequency cutoff from its current field. Before replacing probe predictions with fresh readings for the spectrum, Hybrid saves those predictions. At termination it copies the last spectral field and restores the probe predictions if the fitted surface is unchanged. This keeps the spectral map and the uncorrected input prediction independent. The controller evaluates the target grid separately.
+| Local policy | `JOINT_EARLY_LOCAL` | `JOINT_ADAPTIVE_ORDER` |
+|---|---|---|
+| Original | `False` | `False` |
+| **Early only (default)** | **`True`** | **`False`** |
+| Order only | `False` | `True` |
+| Revised (both changes) | `True` | `True` |
 
-The [paired comparison](hybrid_reuse_report.md) covers both ensembles and both field types for cases 1–12. The [summary](hybrid_reuse_summary.csv) and [paired trials](hybrid_reuse_trials.csv) report times and errors on the input and target grids. To repeat the experiment, install `threadpoolctl` and run the following command.
+- With `JOINT_EARLY_LOCAL = True`, a broad-spectrum local scan can stop at stage 4 instead of 5, and other local scans at stage 5 instead of 6. The earlier exit requires at least 16 fresh stopping probes, a bandwidth change of at most 2% and prediction NRMSE of at most 1% for broad spectra or 0.3% otherwise. If the checks fail, refinement continues subject to the budget and resolution limits. The existing confirmation rule still applies from the original minimum stage.
+- With `JOINT_ADAPTIVE_ORDER = False`, the transfer to the finer grid uses degree five in the interior with cubic boundaries for broad spectra and cubic interpolation elsewhere. All available local probes (up to 32) test convergence.
+- Set `JOINT_ADAPTIVE_ORDER = True` to compare the two transfers on the same measured nodes. Both candidates fit a cubic spline to the completed grid. Of 32 fresh readings, 16 stratified probes select the lower prediction NRMSE and 16 separate probes selected by ensemble disagreement test convergence. Ties and zero reference energy favour cubic transfer. A short batch retains the prescribed order. Direct Clough–Tocher fits, row and column sampling and spectral smoothing keep their original rules.
 
-```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_hybrid_reuse.py --rounds 6 --csv rerun_reuse_trials.csv --summary rerun_reuse_summary.csv
-```
+Stage records give `transfer_degree`, `transfer_n`, `transfer_nrmse` (keyed by degree), `checked` and `check_nrmse`. Raw NRMSE fields are fractions. The comparison files below report percentages.
 
-The spline benchmarks below disable reuse for all three policies to preserve the original comparison.
+## Reproduce the paper benchmarks
 
-### Compare all 12 cases on one OpenBLAS thread
-
-The [full comparison](all_spline_report.md) covers real and complex data with both Multi-KNN and Multi-RBF. The [summary](all_spline_summary.csv) gives timing quartiles and NRMSE ranges. The [864 recorded scans](all_spline_trials.csv) include the stage histories. Each group of six rounds uses all six possible orders after one warm-up per policy. The [runner](benchmark_all_splines.py) uses `threadpoolctl` to check the OpenBLAS thread count for NumPy and SciPy.
-
-```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_all_splines.py --rounds 6 --csv rerun_trials.csv --summary rerun_summary.csv
-```
-
-### Compare cubic splines in Joint Scan
-
-The Python script and the first notebook cell default to `JOINT_CUBIC = "hybrid"`. For cubic grid transfers and fits, stages 1–3 use `make_interp_spline` and stages 4–6 use `RectBivariateSpline`. Stage 2 reuses the pilot fit. A new fit at stage 7 uses `make_interp_spline`. A confirmation check always reuses the existing surface. Set `JOINT_CUBIC` to either implementation name to use it throughout the scan.
-
-The rectangular spline fits the real and imaginary components separately and needs at least four nodes per axis. Short axes, higher degrees, mixed cubic/quintic refinement and Clough–Tocher interpolation retain their original implementations. In complex Case 5, stage 6 uses the selected cubic method to transfer values to the 321 × 321 grid. All three policies then use Clough–Tocher for prediction and final reconstruction.
-
-#### Case 5 with Multi-RBF
-
-Run the [comparison script](benchmark_case5_splines.py) in a fresh process for each thread count.
+Run the commands from the repository root. The paper uses NumPy and SciPy linked to OpenBLAS, each with one thread. The all-case drivers check the active thread pools at startup. Install the packages and set the environment variables before starting Python.
 
 ```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python benchmark_case5_splines.py --rounds 24 --csv case5_1.csv
-OPENBLAS_NUM_THREADS=16 OMP_NUM_THREADS=16 VECLIB_MAXIMUM_THREADS=16 python benchmark_case5_splines.py --rounds 24 --csv case5_16.csv
+python -m pip install numpy scipy matplotlib threadpoolctl
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -m unittest -v test_budget test_benchmarks
 ```
 
-The [144 recorded trials](case5_hybrid_results.csv) used macOS 15.5 arm64, Python 3.12.7, NumPy 1.26.4 and SciPy 1.13.1. After two warm-up runs per method, we ran all six possible orders four times per thread setting. The table gives medians in milliseconds. Cubic time includes fitting, grid transfers and prediction. Scan time includes simulated acquisition, stage checks, spectral analysis and reconstruction through the target grid. It excludes reference evaluation, diagnostic refitting and plotting.
+For the default scan in the notebook, set `RUN_BENCHMARK = True` in the last cell. The 12 built-in cases, two field types and two pilot ensembles give 48 scans. The notebook saves `joint_k20_run.csv`, `joint_stages_run.csv` and `joint_summary_run.csv`. The first two files include the active local policy. The stage file also gives the new and cumulative readings, transfer degree and counts of selection and stopping probes. The official benchmark excludes user functions and instruments.
 
-| OpenBLAS threads | Cubic policy | Cubic time (ms) | Scan time (ms) | Scan time Q1–Q3 (ms) |
-|---:|---|---:|---:|---:|
-| 1 | `make_interp_spline` | 27.59 | 313.20 | 311.88–314.72 |
-| 1 | `RectBivariateSpline` | 26.32 | 310.62 | 309.86–313.13 |
-| 1 | `hybrid` | 18.19 | 302.47 | 301.07–303.72 |
-| 16 | `make_interp_spline` | 188.02 | 707.54 | 679.65–724.32 |
-| 16 | `RectBivariateSpline` | 39.48 | 715.82 | 690.90–731.79 |
-| 16 | `hybrid` | 178.85 | 731.04 | 700.00–743.97 |
+### Compare local stopping rules
 
-With one thread the hybrid scan finished first in all 24 rounds. It reduced median cubic time by 34.1% and median scan time by 3.4% relative to `make_interp_spline`. At 16 threads the hybrid scan had a 3.3% longer median scan time than `make_interp_spline`, with overlapping interquartile ranges.
+[The paired benchmark](benchmark_local_refinement.py) compares the original rule with the current controller defaults. Use separate output folders to keep the results from each run.
 
-| Stage | Grid side | `make_interp_spline` (ms) | `RectBivariateSpline` (ms) | `hybrid` (ms) | Prediction NRMSE (%) |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 9 | 0.90 | 4.23 | 0.89 | — |
-| 2 | 9 | 0.93 | 4.09 | 0.93 | 14.948148 |
-| 3 | 41 | 2.69 | 4.19 | 2.69 | 1.367112 |
-| 4 | 81 | 5.57 | 4.79 | 4.73 | 0.015275 |
-| 5 | 161 | 12.66 | 6.13 | 6.14 | 0.054497 |
-| 6 | 321 | 4.73 | 2.67 | 2.71 | 0.042817 |
+```bash
+python benchmark_local_refinement.py --output rerun/local
+python benchmark_local_refinement.py --independent --output rerun/independent
+python benchmark_local_refinement.py --paper --output rerun/paper
+```
 
-Stage times are medians for cubic work with one thread. All three methods gave the same prediction NRMSE to the precision shown. Every scan visited the same 3,308 positions in the same order and stopped at stage 6. The fitted surface had an NRMSE of 0.068535% on the 563 × 563 input grid and 0.062391% on the 282 × 282 target grid. The CSV also reports each stage's map error after inserting probe readings and the frequency estimate used by the controller.
+Each scan selects its own points on the `k20` input grid in the original visit order. The paired run reuses simulated readings at shared coordinates and counts each request toward its own scan. The controller sees only the requested readings. Full input and shared `k=10` target grids are used for validation after acquisition. The `--independent` run evaluates each batch separately.
 
-The [earlier two-method results](case5_spline_results.csv) are available separately. Use `--pairs 20` to run just those two fixed policies.
+- `comparison.csv` gives Original and Default (Early only) side by side for Tables 24 and 25.
+- `policies.csv` records one row per scan. With `--paper` the 12 local scans also run Order only and Revised (both options) for the four-way comparison in Table 26. The primary comparison stays Original versus Default.
+- `stages.csv` records the method, readings, bandwidth, prediction NRMSE and interpolation decisions at each stage.
+
+| Field | Original readings | Default readings | Saved | Maximum input NRMSE, original → default | Maximum target NRMSE, original → default |
+|---|---:|---:|---:|---:|---:|
+| Real | 44,093 | 42,869 | 2.78% | 0.89312% → 0.88988% | 0.89359% → 0.89026% |
+| Complex | 45,314 | 44,425 | 1.96% | 0.91075% → 0.91075% | 0.91259% → 0.91259% |
+| All 48 scans | 89,407 | 87,294 | 2.36% | 0.91075% → 0.91075% | 0.91259% → 0.91259% |
+
+Both policies passed all 48 strict validation checks. Real Case 1 stopped at stage 4 and saved 612 readings per pilot. Its input NRMSE fell to 0.88988% with Multi-KNN and 0.88963% with Multi-RBF. Complex Case 5 stopped at stage 5 and saved 445 and 444 readings, respectively. Its input NRMSE rose from 0.06667% and 0.06854% to 0.22365%. The other 44 paired scans retained their stages, counts and reconstruction errors. Measurement savings alone cannot predict elapsed time. Very small NRMSE values can vary between runs. For example, the real Case 12 Multi-KNN target NRMSE ranged from 0.0000106849% to 0.0000106879% in repeat runs, with stage 4 and 1,445 readings in both.
+
+The default run produced 202 stage records. For complex Case 5 with Multi-RBF, the two stopping rules gave the following results.
+
+| Rule | Final stage | Readings | Final interpolant | Check NRMSE | Input NRMSE | Target NRMSE |
+|---|---:|---:|---|---:|---:|---:|
+| Default | 5 | 2,864 | Tensor-product cubic | 0.05450% | 0.22365% | 0.22330% |
+| Original | 6 | 3,308 | Clough–Tocher | 0.04282% | 0.06854% | 0.06239% |
+
+The 32 fresh probes at stage 5 passed the 0.3% error limit. The estimated bandwidth rose from 13.90365 to 14.01074 cycles per unit length, a change of 0.77% within the 2% limit. The original rule required another stage and 444 more readings. The full-grid errors quantify the accuracy gained by continuing.
+
+### Cubic interpolation and reuse
+
+The script and notebook use `JOINT_CUBIC = "hybrid"` and `JOINT_REUSE = True`. Hybrid uses `make_interp_spline` for cubic fits in stages 1–3 and `RectBivariateSpline` from stage 4 where both axes have at least four nodes. The rectangular spline fits real and imaginary parts separately. The prescribed quintic transfer and Clough–Tocher reconstruction have separate implementations.
+
+Each Hybrid scan sorts the radial frequencies once. Every stage still computes the FFT, spectral energy and frequency cutoff from its current field. Before inserting fresh readings into the spectral field, Hybrid saves the probe predictions. At termination, if the surface is unchanged, it copies the last spectral field and restores those predictions. The controller evaluates the target grid separately.
+
+```bash
+mkdir -p rerun
+python benchmark_case5_splines.py --rounds 6 --csv rerun/case5.csv
+python benchmark_all_splines.py --rounds 6 --csv rerun/splines.csv --summary rerun/splines_summary.csv
+python benchmark_hybrid_reuse.py --rounds 6 --csv rerun/reuse.csv --summary rerun/reuse_summary.csv
+```
+
+- [Case 5](benchmark_case5_splines.py) and [all 12 cases](benchmark_all_splines.py) disable reuse for all three spline backends to isolate interpolation cost. Six rounds balance the execution order. All three backends stop at stage 5 with 2,864 readings for complex Case 5 with Multi-RBF.
+- [The paired Hybrid run](benchmark_hybrid_reuse.py) alternates execution order. Its `original_` and `reuse_` columns refer to reuse off and on. Both runs use the same stopping rule.
+- All three drivers inherit `JOINT_EARLY_LOCAL` and `JOINT_ADAPTIVE_ORDER` at run time. Add `--original-policy` to reproduce the earlier minimum stages with prescribed transfer order. CSV trials and summaries record the two switches.
+
+Cubic time includes fitting, grid transfers and evaluation. Scan time includes simulated readings, point selection, spectral analysis, prediction checks and reconstruction on both grids. Reference evaluation, optional refitting and plotting are excluded.
+
+The paper reports the following measurements on macOS 15.5 arm64 with Python 3.12.7, NumPy 1.26.4 and SciPy 1.13.1. The two OpenBLAS versions were 0.3.23.dev and 0.3.21. Timing depends on the hardware and software environment.
+
+| Experiment | Timed runs | Result across the 48 conditions |
+|---|---:|---|
+| Three cubic backends, reuse off | 864 | Hybrid reduced the sum of median cubic times by 33.66% and scan times by 2.26% relative to `make_interp_spline`. |
+| Hybrid with and without reuse | 576 | Reuse reduced the sum of median scan times from 13,248.63 to 8,004.58 ms (39.58%). |
+
+All 288 reuse pairs agreed on stopping stage, bandwidth and target grid. The measurement sequences agreed in 286 pairs. Case 11 showed two small variations, including one complex Multi-RBF run with 880 versus 883 readings. The largest absolute difference in target NRMSE was 1.37 × 10⁻⁶ percentage points.
+
+**Historical data.** The archived [three-spline report](all_spline_report.md), [reuse report](hybrid_reuse_report.md), [Case 5 three-method trials](case5_hybrid_results.csv) and [two-method trials](case5_spline_results.csv) used the original local stopping rule. The commands above keep new output separate from those files.
+
+### Scan Only timing without a reference
+
+[Scan Only](scan_timing/scan_only/benchmark.py) measures elapsed time from the start of acquisition through the stop decision. It prohibits reference scoring, refitting and post-scan diagnostics during acquisition. Subtract the time inside the reader, including any inserted delay, to obtain the control time `C`. Final map preparation and output-grid evaluation are timed separately. Choose a new results directory for each run.
+
+```bash
+python scan_timing/scan_only/benchmark.py rerun/scan_only --rounds 6 --delay-ms 1
+python scan_timing/scan_only/summarize.py rerun/scan_only
+```
+
+The driver inserts one wait per batch proportional to its size and separately measures a uniform raster for complex Case 5 with Multi-RBF. With `M` readings and effective measurement time `t` per point, the control share is `C / (M t + C)`. The predicted speedup against `N10` uniform readings is `N10 t / (M t + C)`. For complex Case 5 with Multi-RBF, the uniform scan takes 79,524 readings and the adaptive scan takes 2,864. Their ratio gives a speedup limit of 27.77×.
+
+[The threshold experiment](scan_timing/scan_only/threshold_experiment) uses the Scan Only summary to plan additional waits for 1% and 3% control shares. Start with `pilot`, then run `sweep`. Use `extend1`, `extend2` and subsequent extensions until the planner reports that all crossings are bracketed. Finish with `validate`. Generate each plan after the preceding runs finish. Use the same baseline and a fresh trials directory for each study.
+
+```bash
+d=scan_timing/scan_only/threshold_experiment
+phase=pilot
+python "$d/make_plan.py" "$phase" rerun/waits rerun/plans --baseline rerun/scan_only
+python "$d/run_waits.py" "rerun/plans/$phase.csv" rerun/waits --baseline rerun/scan_only --workers 16
+```
+
+After validation, run `python "$d/analyze.py" rerun/waits rerun/thresholds --baseline rerun/scan_only`. The driver checks the scan source hash against the baseline. For detailed profiling, [core.py](scan_timing/core.py) includes target prediction, [full.py](scan_timing/full.py) adds application diagnostics and refitting, and [selector.py](scan_timing/selector.py) measures the earlier fourth-derivative and local FFT selector separately. These experiments have different timing boundaries.
+
+### Verify scans with and without ground truth
+
+[The validation scripts](results_ground_truth_check/reproduce) run both modes independently, replay the recorded coordinates through the measurement API and compare the resulting maps and acquisition decisions. Use an empty folder to avoid mixing earlier policies with the current defaults. The array files can take substantial disk space.
+
+```bash
+export PYTHONPATH="$PWD"
+python results_ground_truth_check/reproduce/run_scans.py rerun/ground_truth
+python results_ground_truth_check/reproduce/replay.py rerun/ground_truth
+python results_ground_truth_check/reproduce/collect.py rerun/ground_truth
+```
 
 ## Frequency estimation and refitting
 
@@ -223,7 +285,7 @@ For an axis of length `L`, the comparison grid has `ceil(2 × k × L × f_max) +
 
 **Measurement avoidance (%) = 100 × (1 − measured points / reference grid points).** Include frequency probes in the measured count. Refitting alone leaves that count unchanged. Avoidance can be negative when the reference grid has fewer points than the scan measured.
 
-### Worked example from function 13
+### Archived refit example for multiscale defects
 
 A Multi-KNN validation run used 17,696 points from the seven stages and 128 frequency probes. The same 17,824 readings gave **93.23% avoidance** against the 513 × 513 final grid and **77.59%** against the 282 × 282 comparison grid. Only the denominator changed.
 
@@ -250,13 +312,13 @@ for row in report["refit_comparison"]:
           row["common_amplitude_rmse"], row["common_phase_rmse_rad"])
 ```
 
-After the function 13 notebook validation example, inspect the stored results without another scan.
+After the function 5 notebook validation example, inspect the stored results without another scan.
 
 ```python
-r = get_result(13, mode=1, model=1)
+r = get_result(5, mode=1, model=1)
 print(r["n_fit"], r["n_fmax_extra"], r["n_train_final"])
 print(format_fmax_stats(r))
-show_error_vs_sigma(number=13, model=1)
+show_error_vs_sigma(number=5, model=1)
 ```
 
 ## Connect a measurement device

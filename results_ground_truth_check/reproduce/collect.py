@@ -18,6 +18,8 @@ def verify_case(root,n,typ,m):
     details=[d['summary'] for d in docs]
     stages=[d['stages'] for d in docs]
     tr=[d['trace'] for d in docs]
+    for row in details:
+        require_paper_policy(row)
     a,b=details
     A,B=stages
     va,vb=tr

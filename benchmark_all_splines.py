@@ -17,7 +17,7 @@ import scipy.linalg
 from threadpoolctl import threadpool_info
 
 import scan_7stage_retrain as scan
-from benchmark_case5_splines import BACKENDS, nrmse_pct, run_once
+from benchmark_case5_splines import BACKENDS, add_policy_option, nrmse_pct, run_once
 
 
 def check_threads():
@@ -28,7 +28,7 @@ def check_threads():
           "SciPy", scipy.__version__, "OpenBLAS", [(p["version"], p["num_threads"]) for p in pools])
 
 
-def case_rows(number, mode, rounds):
+def case_rows(number, mode, rounds, *, original_policy=False):
     grid = scan.ScanGrid(scan.k20_shape(number, mode), (0, 1), (0, 1))
     read, _ = scan.make_reader(grid, number, mode, settings=scan.antenna_settings())
     truth, targets = None, {}
@@ -39,7 +39,7 @@ def case_rows(number, mode, rounds):
             order = orders[(trial-1) % len(orders)]
             for position, backend in enumerate(order, 1):
                 run, target, total_ms, cubic_ms, stages_ms = run_once(
-                    grid, read, backend, mode=mode, model=model)
+                    grid, read, backend, mode=mode, model=model, original_policy=original_policy)
                 if truth is None:
                     truth = scan._fill_reference(run, read, independent=True)
                 if target.shape not in targets:
@@ -60,7 +60,8 @@ def case_rows(number, mode, rounds):
                     raise RuntimeError("Inconsistent measurement count.")
                 check = history[-1]["check_nrmse"]
                 row = dict(case=number, mode=mode, model=scan.MODEL_NAMES[model], backend=backend,
-                           round=trial, order=position, openblas_threads=1,
+                           early_local=run["early_local"], adaptive_order=run["adaptive_order"],
+                           joint_reuse=run["joint_reuse"], round=trial, order=position, openblas_threads=1,
                            scan_ms=total_ms, cubic_ms=cubic_ms,
                            input_nrmse_pct=nrmse_pct(run["accelerated_final"], truth),
                            target_nrmse_pct=nrmse_pct(target, targets[target.shape]),
@@ -89,7 +90,9 @@ def summarize(source, destination):
     groups = {}
     keys = ("case", "mode", "model", "backend")
     with source.open(newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        keys += tuple(k for k in ("early_local", "adaptive_order", "joint_reuse") if k in reader.fieldnames)
+        for row in reader:
             groups.setdefault(tuple(row[k] for k in keys), []).append(row)
     summaries = []
     for key, runs in groups.items():
@@ -117,6 +120,7 @@ def summarize(source, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    add_policy_option(parser)
     parser.add_argument("--rounds", type=int, default=6, help="Use multiples of six to balance all permutations.")
     parser.add_argument("--cases", type=int, nargs="+", choices=scan.BENCHMARK_IDS, default=scan.BENCHMARK_IDS)
     parser.add_argument("--csv", type=Path, default=Path("all_spline_trials.csv"))
@@ -132,7 +136,7 @@ def main():
         writer = None
         for number in args.cases:
             for mode in scan.BENCHMARK_MODES:
-                rows = list(case_rows(number, mode, args.rounds))
+                rows = list(case_rows(number, mode, args.rounds, original_policy=args.original_policy))
                 if writer is None:
                     fields = [key for key in rows[0] if not key.startswith("stage")]
                     fields.extend(f"stage{i}_{key}" for i in range(1, 8)

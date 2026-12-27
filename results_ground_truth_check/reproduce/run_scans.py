@@ -13,6 +13,13 @@ import scipy,threadpoolctl
 import scan_7stage_retrain as s
 
 FOLDERS={1:'with_ground_truth',2:'without_ground_truth'}
+
+
+def require_paper_policy(row):
+    if row.get('early_local') is not True or row.get('adaptive_order') is not False:
+        raise ValueError('Expected earlier local stopping with prescribed transfer order. '
+                         'Use a fresh output folder for this benchmark.')
+
 def ident(n,typ,m):
     return f'{typ}_{s.MODEL_NAMES[m]}'
 
@@ -89,6 +96,7 @@ def evaluate(root,n,typ,m,mode):
     [(actual,center,policy,model_id,case,x)]=s.iter_scans(report['experiments'])
     assert (actual,center,policy,model_id,case)==(mode,2,2,m,n)
     assert activity['joint_calls']==1 and activity['done'] and x['joint_reuse'] and x['cubic_backend']=='hybrid'
+    require_paper_policy(x)
     assert x['has_ground_truth']==(mode==1)
     a=x['audit']
     g=x['grid']
@@ -114,6 +122,7 @@ def evaluate(root,n,typ,m,mode):
         f_max=x['f_max'],f_unit='cycles/m' if n>=6 else 'cycles/unit',A5_pct=pct(k5['avoidance_ratio']),A10_pct=pct(k10['avoidance_ratio']),
         last_check_nrmse_pct=pct(h[-1]['check_nrmse']),phase_model=s.PHASE_NAMES[x['phase_info']['selected']],
         final_budget=x['budget'],refit_kind=x['refit_kind'],reader_samples=sum(batches),reference_evaluations=activity['extra'],
+        early_local=x['early_local'],adaptive_order=x['adaptive_order'],local_min_stage=x['local_min_stage'],
         wall_s=elapsed)
     if mode==1:
         summary.update(input_nrmse_pct=pct(a['nrmse_final']),target_nrmse_pct=pct(a['nrmse_k10']),
@@ -160,13 +169,16 @@ def main():
     blas=[v for v in libs if v['user_api']=='blas']
     assert len(blas)>=2 and all(v['num_threads']==1 and v['internal_api']=='openblas' for v in blas)
     assert s.JOINT_CONTROL and s.JOINT_REUSE and s.JOINT_CUBIC=='hybrid'
+    require_paper_policy(dict(early_local=s.JOINT_EARLY_LOCAL,adaptive_order=s.JOINT_ADAPTIVE_ORDER))
     print(sys.version,platform.platform(),np.__version__,scipy.__version__,libs,flush=True)
     for n in args.cases:
         for typ in args.fields:
             for m in args.models:
                 for mode in args.modes:
                     f=args.root/FOLDERS[mode]/f'case_{n:02d}'/ident(n,typ,m)
-                    if args.resume and f.with_suffix('.json').exists() and f.with_suffix('.npz').exists(): continue
+                    if args.resume and f.with_suffix('.json').exists() and f.with_suffix('.npz').exists():
+                        require_paper_policy(json.loads(f.with_suffix('.json').read_text())['summary'])
+                        continue
                     evaluate(args.root,n,typ,m,mode)
                     gc.collect()
 if __name__=='__main__': main()

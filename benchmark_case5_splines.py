@@ -24,8 +24,14 @@ import scan_7stage_retrain as scan
 BACKENDS = ("make_interp_spline", "RectBivariateSpline", "hybrid")
 
 
-def run_once(grid, read, backend, *, mode="complex", model=2, reuse=False):
-    """Keep reuse off for the historical three-spline comparisons unless explicitly enabled."""
+def add_policy_option(parser):
+    parser.add_argument("--original-policy", action="store_true",
+                        help="Reproduce the original local stopping rule with fixed transfer order.")
+
+
+def run_once(grid, read, backend, *, mode="complex", model=2, reuse=False, original_policy=False):
+    """Use the controller defaults for local refinement. Isolate reuse in its own experiment."""
+    policy = dict(early_local=False, adaptive_order=False) if original_policy else {}
     build = scan._tensor_spline
     cubic = 0.0
     checkpoints = []
@@ -61,7 +67,7 @@ def run_once(grid, read, backend, *, mode="complex", model=2, reuse=False):
         start = perf_counter()
         result = scan._joint_sample(grid, mode, acquire, model, 4, scan.RBF_MEMBERS, .99,
                                     0, "all", None, None, 2048, cubic_backend=backend,
-                                    on_stage=checkpoint, reuse=reuse)
+                                    on_stage=checkpoint, reuse=reuse, **policy)
         spec = result["grid_k10"]
         target = result["joint_surface"]((spec["ny"], spec["nx"]))
         total = perf_counter() - start
@@ -73,7 +79,7 @@ def nrmse_pct(estimate, reference):
     return 100 * np.sqrt(np.sum(np.abs(estimate - reference)**2) / np.sum(np.abs(reference)**2))
 
 
-def benchmark(rounds, backends=BACKENDS):
+def benchmark(rounds, backends=BACKENDS, *, original_policy=False):
     grid = scan.ScanGrid(scan.k20_shape(5, "complex"), (0, 1), (0, 1))
     read, _ = scan.make_reader(grid, 5, "complex", settings=scan.antenna_settings())
     rows = []
@@ -81,7 +87,8 @@ def benchmark(rounds, backends=BACKENDS):
     for trial in range(-2, rounds):
         order = orders[trial % len(orders)]
         for position, backend in enumerate(order, 1):
-            run, target, total_ms, cubic_ms, stages_ms = run_once(grid, read, backend)
+            run, target, total_ms, cubic_ms, stages_ms = run_once(
+                grid, read, backend, original_policy=original_policy)
             if trial < 0:
                 continue
             if not rows:
@@ -92,7 +99,11 @@ def benchmark(rounds, backends=BACKENDS):
             if target.shape != target_truth.shape:
                 raise RuntimeError("Output grids differ. Compare both fits on a common grid.")
             same = np.array_equal(coords, run["coords"]) and np.array_equal(stages, run["stages"])
+            check = run["history"][-1]["check_nrmse"]
             row = dict(openblas_threads=os.environ.get("OPENBLAS_NUM_THREADS", ""),
+                       early_local=run["early_local"], adaptive_order=run["adaptive_order"],
+                       joint_reuse=run["joint_reuse"], last_stage=run["history"][-1]["stage"],
+                       prediction_pct=100 * check if check is not None else None,
                        round=trial+1, order=position, backend=backend, cubic_ms=cubic_ms,
                        scan_ms=total_ms, measurements=run["n_measured"], same_route=same,
                        stop=run["stop_reason"], final_method=run["joint_method"], output_side=target.shape[0],
@@ -112,6 +123,7 @@ def benchmark(rounds, backends=BACKENDS):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    add_policy_option(parser)
     counts = parser.add_mutually_exclusive_group()
     counts.add_argument("--rounds", type=int, default=24, help="Trials per method (multiples of six balance all orders).")
     counts.add_argument("--pairs", type=int, help="Run just the original two fixed policies.")
@@ -122,7 +134,7 @@ def main():
     if rounds < 1:
         parser.error("Choose a positive number of runs.")
     print(platform.platform(), platform.python_version(), np.__version__, scipy.__version__)
-    rows = benchmark(rounds, backends)
+    rows = benchmark(rounds, backends, original_policy=args.original_policy)
     if args.csv:
         with args.csv.open("w", newline="", encoding="utf-8") as stream:
             columns = list(dict.fromkeys(key for row in rows for key in row))
@@ -132,7 +144,7 @@ def main():
     print("Same coordinates in the same stages and order:", all(r["same_route"] for r in rows))
     for backend in backends:
         group = [r for r in rows if r["backend"] == backend]
-        print(backend, len(group), "runs,", group[0]["measurements"], "readings")
+        print(backend, len(group), "runs, stage", group[0]["last_stage"], group[0]["measurements"], "readings")
         for key in ("cubic_ms", "scan_ms", "input_nrmse_pct", "target_nrmse_pct"):
             q1, median, q3 = np.percentile([r[key] for r in group], [25, 50, 75])
             print(f"  {key}: median {median:.9g} (Q1 {q1:.9g}, Q3 {q3:.9g})")

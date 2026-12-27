@@ -1,4 +1,4 @@
-"""Paired original and reuse-enabled Hybrid runs on the paper grids, with one OpenBLAS thread."""
+"""Paired Hybrid runs with and without reuse on the paper grids, with one OpenBLAS thread."""
 import argparse
 import csv
 from collections import defaultdict
@@ -9,10 +9,10 @@ import numpy as np
 
 import scan_7stage_retrain as scan
 from benchmark_all_splines import check_threads
-from benchmark_case5_splines import nrmse_pct, run_once
+from benchmark_case5_splines import add_policy_option, nrmse_pct, run_once
 
 
-def case_pairs(number, mode, rounds):
+def case_pairs(number, mode, rounds, *, original_policy=False):
     grid = scan.ScanGrid(scan.k20_shape(number, mode), (0, 1), (0, 1))
     read, _ = scan.make_reader(grid, number, mode, settings=scan.antenna_settings())
     truth = None
@@ -26,7 +26,7 @@ def case_pairs(number, mode, rounds):
             pair = {}
             for reuse in order:
                 run, target, elapsed, cubic, _ = run_once(grid, read, "hybrid", mode=mode,
-                                                         model=model, reuse=reuse)
+                                                         model=model, reuse=reuse, original_policy=original_policy)
                 if run["joint_reuse"] != reuse or run["n_measured"] != int(run["mask"].sum()):
                     raise RuntimeError("Unexpected reuse setting or inconsistent sample count.")
                 if truth is None:
@@ -38,6 +38,9 @@ def case_pairs(number, mode, rounds):
                 if trial == 0:
                     del run, target
                     continue
+                for key in ("early_local", "adaptive_order"):
+                    if row.setdefault(key, run[key]) != run[key]:
+                        raise RuntimeError("The paired runs used different local refinement policies.")
                 hist = run["history"]
                 check = hist[-1]["check_nrmse"]
                 field = run["accelerated_final"]
@@ -77,10 +80,11 @@ def case_pairs(number, mode, rounds):
 
 def summarize(rows):
     groups = defaultdict(list)
+    keys = ("case", "mode", "model", "early_local", "adaptive_order")
     for row in rows:
-        groups[row["case"], row["mode"], row["model"]].append(row)
-    for (case, mode, model), runs in groups.items():
-        out = dict(case=case, mode=mode, model=model, pairs=len(runs), input_side=runs[0]["input_side"])
+        groups[tuple(row.get(key) for key in keys)].append(row)
+    for key, runs in groups.items():
+        out = dict(zip(keys, key), pairs=len(runs), input_side=runs[0]["input_side"])
         for policy in ("original", "reuse"):
             for metric in ("scan_ms", "freq_ms", "cubic_ms", "input_nrmse_pct", "target_nrmse_pct",
                            "prediction_pct"):
@@ -105,6 +109,7 @@ def summarize(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    add_policy_option(parser)
     parser.add_argument("--rounds", type=int, default=6, help="Even number of pairs per case, mode and ensemble.")
     parser.add_argument("--cases", type=int, nargs="+", choices=scan.BENCHMARK_IDS, default=scan.BENCHMARK_IDS)
     parser.add_argument("--csv", type=Path, default=Path("hybrid_reuse_trials.csv"))
@@ -120,7 +125,7 @@ def main():
     with args.csv.open("w", newline="", encoding="utf-8") as raw:
         for case in args.cases:
             for mode in scan.BENCHMARK_MODES:
-                batch = list(case_pairs(case, mode, args.rounds))
+                batch = list(case_pairs(case, mode, args.rounds, original_policy=args.original_policy))
                 if not rows:
                     writer = csv.DictWriter(raw, fieldnames=batch[0].keys(), lineterminator="\n")
                     writer.writeheader()

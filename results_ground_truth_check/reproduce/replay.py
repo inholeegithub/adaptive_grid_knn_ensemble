@@ -5,6 +5,7 @@ import traceback
 def replay(root, source, dest):
     v=json.loads(source.read_text())
     q=v['summary']
+    require_paper_policy(q)
     tag=dict(case=q['case'],field=q['field'],model=q['model'])
     n=q['case']
     m={v:k for k,v in s.MODEL_NAMES.items()}[q['model']]
@@ -27,6 +28,7 @@ def replay(root, source, dest):
             report=s.run_configured(option=n,scan_mode=2,shape='k20',value_type=q['field'],regression_model=m,
                 function_modes={},functions={n:dict(name=q['case_name'],measure=sensor)},compare_refit=False,verbose=False)
         [(mode,c,p,model,case,r)]=s.iter_scans(report['experiments'])
+        require_paper_policy(r)
         assert mode==2 and r['joint_reuse'] and not r['has_ground_truth'] and 'ground_truth' not in r
         out=dict(**tag,completed=True,recorded_samples=len(data),samples_requested=len(sent),ref_calls=0,
                  same_solver=(r['cubic_backend']==v['trace']['joint_cubic'] and r['joint_method']==q['method']),
