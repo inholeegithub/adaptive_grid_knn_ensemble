@@ -80,7 +80,7 @@ def nrmse_pct(estimate, reference):
 
 
 def benchmark(rounds, backends=BACKENDS, *, original_policy=False):
-    grid = scan.ScanGrid(scan.k20_shape(5, "complex"), (0, 1), (0, 1))
+    grid = scan.input_grid(5, "complex")
     read, _ = scan.make_reader(grid, 5, "complex", settings=scan.antenna_settings())
     rows = []
     orders = list(permutations(backends))
@@ -93,7 +93,7 @@ def benchmark(rounds, backends=BACKENDS, *, original_policy=False):
                 continue
             if not rows:
                 truth = scan._fill_reference(run, read, independent=True)
-                out = scan.ScanGrid(target.shape, (0, 1), (0, 1), prediction_only=True)
+                out = grid.output_grid(target.shape)
                 target_truth = read(out.x[None, :], out.y[:, None])
                 coords, stages = run["coords"], run["stages"]
             if target.shape != target_truth.shape:
@@ -106,7 +106,8 @@ def benchmark(rounds, backends=BACKENDS, *, original_policy=False):
                        prediction_pct=100 * check if check is not None else None,
                        round=trial+1, order=position, backend=backend, cubic_ms=cubic_ms,
                        scan_ms=total_ms, measurements=run["n_measured"], same_route=same,
-                       stop=run["stop_reason"], final_method=run["joint_method"], output_side=target.shape[0],
+                       stop=run["stop_reason"], final_method=run["joint_method"], output_side=target.shape[1],
+                       input_ny=grid.ny, input_nx=grid.nx, output_ny=target.shape[0], output_nx=target.shape[1],
                        input_nrmse_pct=nrmse_pct(run["accelerated_final"], truth),
                        target_nrmse_pct=nrmse_pct(target, target_truth))
             for h, ms in zip(run["history"], stages_ms, strict=True):

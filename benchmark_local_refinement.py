@@ -73,7 +73,7 @@ def evaluate(run, truth, reference_frequency, target, target_truth):
 
 
 def experiment(number, mode, comparison, stages, policies, *, paper=False, independent=False):
-    grid = scan.ScanGrid(scan.k20_shape(number, mode), (0, 1), (0, 1))
+    grid = scan.input_grid(number, mode)
     read, _ = scan.make_reader(grid, number, mode, settings=scan.antenna_settings())
     truth = None
     for model in scan.BENCHMARK_MODELS:
@@ -87,7 +87,7 @@ def experiment(number, mode, comparison, stages, policies, *, paper=False, indep
                 truth = scan._fill_reference(run, read, independent=True)
                 reference_frequency = scan.estimate_ground_truth_f_max(truth, *grid.lengths)
                 spec = run["grid_k10"]
-                target = scan.ScanGrid((spec["ny"], spec["nx"]), (0, 1), (0, 1), prediction_only=True)
+                target = grid.output_grid((spec["ny"], spec["nx"]))
                 run["ground_truth"] = truth
                 target_truth = scan._reference_k10(run, target, read)[0]
             metrics = evaluate(run, truth, reference_frequency, target, target_truth)
@@ -115,7 +115,8 @@ def experiment(number, mode, comparison, stages, policies, *, paper=False, indep
             del run
         old, new = results["original"], results["default"]
         saved = old["measurements"] - new["measurements"]
-        row = dict(**key, input_side=grid.nx, target_side=target.nx)
+        row = dict(**key, input_side=grid.nx, target_side=target.nx,
+                   input_ny=grid.ny, input_nx=grid.nx, target_ny=target.ny, target_nx=target.nx)
         for metric in old:
             row["original_" + metric] = old[metric]
             row["default_" + metric] = new[metric]

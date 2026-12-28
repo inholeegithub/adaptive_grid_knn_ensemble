@@ -117,7 +117,7 @@ def evaluate(root,n,typ,m,mode):
     k5=s.uniform_grid_stats(x['f_max'],N,*g.lengths,k=5)
     k10=x['grid_k10']
     key=dict(case=n,field=typ,model=x['model_name'],scan_mode=mode)
-    summary=dict(**key,case_name=x['function_name'],input_ny=g.ny,input_nx=g.nx,k5_ny=k5['ny'],k5_nx=k5['nx'],
+    summary=dict(**key,regression_scaling=g.regression_scaling,case_name=x['function_name'],input_ny=g.ny,input_nx=g.nx,k5_ny=k5['ny'],k5_nx=k5['nx'],
         output_ny=t10.ny,output_nx=t10.nx,measurements=N,stages=len(h),stop=x['stop_reason'],method=x['joint_method'],
         f_max=x['f_max'],f_unit='cycles/m' if n>=6 else 'cycles/unit',A5_pct=pct(k5['avoidance_ratio']),A10_pct=pct(k10['avoidance_ratio']),
         last_check_nrmse_pct=pct(h[-1]['check_nrmse']),phase_model=s.PHASE_NAMES[x['phase_info']['selected']],

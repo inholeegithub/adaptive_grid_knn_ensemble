@@ -35,7 +35,7 @@ def controller():
     return ns["_joint_sample"], ns["_stop_stamps"]
 
 def setup(n, mode):
-    grid = scan.ScanGrid(scan.k20_shape(n, mode), (0, 1), (0, 1))
+    grid = scan.input_grid(n, mode)
     reader, _ = scan.make_reader(grid, n, mode, settings=scan.antenna_settings())
     return grid, reader
 
@@ -87,7 +87,7 @@ def uniform_case5(pair, spec):
     # Independent timed raster acquisition. Discard each batch immediately.
     # Keep the call count and requested per-point delay equal to the adaptive run.
     grid, reader = setup(5, "complex")
-    target = scan.ScanGrid((spec["ny"], spec["nx"]), grid.x_range, grid.y_range)
+    target = grid.output_grid((spec["ny"], spec["nx"]))
     total, calls, delay = spec["total"], pair["batches"], pair["requested_ms"]
     bounds = np.linspace(0, total, calls + 1, dtype=int)
     read = evaluation = count = 0

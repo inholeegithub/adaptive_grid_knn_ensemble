@@ -55,6 +55,83 @@ SHOW_ERROR_VS_SIGMA = True
 
 **Grid size.** Both entry points use `GRID_SHAPE = "k20"` for a case-specific grid. Use a pair of dimensions in the notebook or `--shape NY NX` in the script to override it.
 
+### Physical coordinates and the regression grid
+
+Set `X_RANGE` and `Y_RANGE` to increasing endpoint pairs in the same length units. The default `REGRESSION_SCALING = "isotropic"` preserves the physical aspect ratio in both models during training, inference and refitting. The CLI accepts --x-range X0 X1, --y-range Y0 Y1 and --f-prior F. For a shifted or rectangular scan in Python, the following example uses an input pitch of 0.01 m on both axes.
+
+~~~python
+import scan_7stage_retrain as scan
+
+report = scan.run_configured(
+    option=9, value_type="complex", regression_model=2, scan_mode=1,
+    x_range=(-0.5, 1.5), y_range=(0.0, 1.0), f_prior=2.5,
+    shape="k20", compare_refit=False, verbose=False,
+)
+result = next(scan.iter_scans(report["experiments"]))[-1]
+print(result["grid"].shape)                 # (101, 201) in (ny, nx) order
+print(result["prediction_grid_k10"].shape)
+~~~
+
+With automatic sizing, the number of **intervals** scales with each physical length. F_PRIOR is in cycles per unit length. When it is unset, the reference count for each field type supplies a rate of K20_SIDES minus one interval per reference unit. Either way the endpoints are included.
+
+$$
+n_i^{\mathrm{in}}=1+\lceil 40 f_{\mathrm{prior}} L_i \rceil,\qquad
+n_i^{\mathrm{out}}=1+\lceil 20 \widehat f_{\max} L_i \rceil.
+$$
+
+The input has at least three nodes per axis. Use a fixed (ny, nx) to override automatic input sizing. A very small input or budget can select the earlier controller. The Joint Scan path requires at least 41 nodes on each axis and an initial acquisition budget of 600 or more. The dedicated joint benchmark requires these conditions as well. Use input_grid to check the shape before a large run. If length units change, convert the prior frequency to the reciprocal units. For example, 2.5 cycles/m is 0.0025 cycles/mm. The built-in electric fields always use metres.
+
+- Cases 1–5 define patterns relative to the scan window. Cases 6–12 and instrument callbacks use physical coordinates. Moving the observation window changes the measured antenna field. To express the same scene relative to a new origin, translate the source centres and any explicit scan centre by the same offset.
+- `ScanGrid.to_unit(x, y)` and `ScanGrid.from_unit(u, v)` map between physical and fractional coordinates. `ScanGrid.unit_rc` maps indices to (v, u). Joint Scan uses these fractional coordinates for interpolation. The regressors use the transform selected below.
+- The phase reference retains physical aspect ratio. Probe routing and nearest-sample coverage distances remain in physical coordinates. The 2D FFT uses the measured spacings dx and dy. Fourth-derivative scores account for both spacings before percentile normalization. The joint controller uses local differences from a smoothed field for refinement. The fourth derivative is a diagnostic in this controller.
+- The rectangular pilot respects INITIAL_LIMIT. Local refinement starts with a grid proportional to the physical spans, reserving at least 40% of the remaining point budget for later checks and refinement. Each axis can stop growing independently at its available resolution. The smoothing grid and Fourier basis also follow the two spans.
+- Physical axes, (x, y) readings, unit-square coordinates (coords_uv), array indices (coords), and the output axes x_k10 and y_k10 are saved in the NPZ files when available. Image axes use the specified physical limits and equal length scales even when the array has a different aspect ratio. The first row is at the minimum y coordinate, at the top of the image.
+- The joint, noise and comparison benchmarks inherit the configured physical ranges. Run with the default unit square and F_PRIOR unset to reproduce the paper's geometry. A successful error check on held-out measurements does not guarantee a particular full-grid NRMSE.
+
+### Choosing a coordinate transform for Multi-KNN and Multi-RBF
+
+Set `REGRESSION_SCALING` in the first notebook cell or at the top of the Python file. An explicit `regression_scaling` argument to `run_configured` overrides it for one run. The two models use the same rule on their respective training points.
+
+| Setting | Regression coordinates | Distance convention |
+|---|---|---|
+| `"isotropic"` (default) | $((x-x_0)/L,(y-y_0)/L)$ with $L=\max(L_x,L_y)$ | Equal physical distances count equally. Use common length units. |
+| `"standard"` | $((x-\mu_x)/\sigma_x,(y-\mu_y)/\sigma_y)$ | One population standard deviation of the training locations on either axis counts equally. |
+| `"minmax"` | $((x-x_0)/L_x,(y-y_0)/L_y)$ | Equal fractions of each axis count equally. The bounds are known before acquisition. |
+
+The default translates the lower corner to the origin and divides both axes by the longer side. A one-unit step in either direction has the same length in the model. Square fields retain the original Min–Max coordinates. To reproduce earlier rectangular runs with independent axis scaling, select `"minmax"`.
+
+For a physical 16 by 9 field, isotropic scaling maps the two spans to 1 and 0.5625. For 4 by 6, they become 2/3 and 1. All three settings retain the physical scan window and image aspect ratio. Use the physical lengths in `X_RANGE` and `Y_RANGE`. A display aspect ratio alone does not specify the physical field of view.
+
+With `standard`, each fit uses only its training positions. Each cross-validation fold and refit estimates its own transform. Prediction reuses that transform, including on the k=10 grid. A constant training axis uses a scale of 1. Uniform coverage gives standard deviations close to the axis lengths divided by $\sqrt{12}$, so the Z-score and Min-Max distances are then nearly proportional. Adaptive measurements can change that relation.
+
+The coordinate transform leaves the readings unchanged. KNN uses Euclidean distances in feature space. Each RBF length is the member's length factor times the stride times the larger transformed grid spacing. This reproduces the original Min-Max widths. The kernel's physical footprint can change with the transform. The separate [scaling benchmark](benchmark_regression_scaling.py) also tests matching the area of each RBF kernel contour.
+
+~~~python
+import scan_7stage_retrain as scan
+
+report = scan.run_configured(
+    option=9, value_type="complex", scan_mode=1, regression_model=0,
+    x_range=(0.0, 1.0), y_range=(-0.25, 1.25),
+    regression_scaling="isotropic", compare_refit=False,
+)
+~~~
+
+~~~bash
+python scan_7stage_retrain.py --option 9 --model 0 --x-range 0 1 --y-range -0.25 1.25 --regression-scaling standard --no-plots --output scan_standard
+OPENBLAS_NUM_THREADS=1 python benchmark_regression_scaling.py --output scaling_run
+~~~
+
+The comparison and stage CSVs record `regression_scaling`. In the NPZ output, `coords_uv` always holds fractions of the scan window. `coords_regression_xy` uses the final fitted transform. To reproduce it, subtract `regression_origin_xy` and `regression_shift_xy` from `coords_xy`, then divide by `regression_scale_xy`. Only the Z-score option can have a nonzero shift relative to the lower bounds. Use `result["model"].features.transform_xy(xy)` and `inverse_xy(features_xy)` to convert positions in either direction. Both use (x, y) order. Model prediction methods accept (row, column) indices and apply the fitted transform internally.
+
+Run the [geometry checks](verify_scan_geometry.py) to compare validation and measurement-only scans on both rectangular windows. Each command runs the twelve built-in cases for real and complex fields with both ensembles. The checks use the default isotropic scaling and verify the training coordinates, refits, acquisition order, stopping decisions and estimated bandwidth.
+
+~~~bash
+OPENBLAS_NUM_THREADS=1 python verify_scan_geometry.py --window 16x9 --output rerun/16x9.csv
+OPENBLAS_NUM_THREADS=1 python verify_scan_geometry.py --window 4x6 --output rerun/4x6.csv
+~~~
+
+In each CSV, `output_delta_pct` measures the relative difference between the two final k=10 maps. Only validation uses the full reference to compute `validation_target_pct`. The [coordinate tests](test_ranges.py) also check the physical plot limits, aspect ratio and saved axes.
+
 ## Choose a scan
 
 | Setting | `0` | `1` | `2` |
@@ -139,7 +216,7 @@ Run the commands from the repository root. The paper uses NumPy and SciPy linked
 ```bash
 python -m pip install numpy scipy matplotlib threadpoolctl
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-python -m unittest -v test_budget test_benchmarks
+python -m unittest -v test_budget test_benchmarks test_ranges
 ```
 
 For the default scan in the notebook, set `RUN_BENCHMARK = True` in the last cell. The 12 built-in cases, two field types and two pilot ensembles give 48 scans. The notebook saves `joint_k20_run.csv`, `joint_stages_run.csv` and `joint_summary_run.csv`. The first two files include the active local policy. The stage file also gives the new and cumulative readings, transfer degree and counts of selection and stopping probes. The official benchmark excludes user functions and instruments.

@@ -124,7 +124,7 @@ def replay(grid, baseline, mode, m):
 
 
 def pair(n, mode, m, rep, first):
-    grid = scan.ScanGrid(scan.k20_shape(n, mode), (0, 1), (0, 1))
+    grid = scan.input_grid(n, mode)
     reader, _ = scan.make_reader(grid, n, mode, settings=scan.antenna_settings())
     measurements_by_type = {}
     for with_meter in (first, not first):
@@ -149,8 +149,8 @@ def pair(n, mode, m, rep, first):
     if rep == 1:
         replay_ms, match = replay(grid, base, mode, m)
         # Score the accelerated output once, after all timers have stopped.
-        y, x = [np.linspace(0., 1., size) for size in base[1].shape]
-        truth = reader(*np.meshgrid(x, y))
+        out = grid.output_grid(base[1].shape)
+        truth = reader(*np.meshgrid(out.x, out.y))
         row.update(replay_ms=replay_ms, replay_match=int(match),
                    target_nrmse_pct=100*scan._relative_error(base[1], truth))
     else:

@@ -11,7 +11,7 @@ class StopAfterSelection(Exception):
 
 
 def measure(n, mode, m, rounds):
-    grid = scan.ScanGrid(scan.k20_shape(n, mode), (0, 1), (0, 1))
+    grid = scan.input_grid(n, mode)
     reader, _ = scan.make_reader(grid, n, mode, settings=scan.antenna_settings())
     original = scan.select_adaptive_candidates
     rows = []
@@ -53,7 +53,7 @@ def measure(n, mode, m, rounds):
                     rest = wall - trial["d4"] - trial["local"]
                     if rest < 0:
                         raise RuntimeError("Overlapping timers.")
-                    rows.append(dict(**keys(n, mode, m, rep), stage=2, side=grid.nx,
+                    rows.append(dict(**keys(n, mode, m, rep), stage=2, side=grid.nx, input_ny=grid.ny, input_nx=grid.nx,
                                      base_stride=args[5], pilot=int(args[3].sum()),
                                      candidates=stats["n_candidates"], selected=len(rc),
                                      d4_ms=trial["d4"]/MS, local_fft_score_ms=trial["local"]/MS,

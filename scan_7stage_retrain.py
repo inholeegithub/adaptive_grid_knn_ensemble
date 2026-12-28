@@ -15,7 +15,7 @@ OPTION = 2                   # One ID, a list of IDs, "all" including custom fun
 SCAN_MODE = 1                # 0 both where available / 1 validation / 2 measurement only
 FUNCTION_MODES = {}          # Per-function overrides, e.g. {1: 1, 2: 2, 3: 0, 4: 1, 5: 2}
 VALUE_TYPE = "complex"       # "real" for a scalar or "complex" for amplitude and phase
-# Approximate k=20 on [0,1] x [0,1]. Sizes include both endpoints.
+# Reference counts on a unit span, including both endpoints.
 # Columns are real and complex. Each value is ceil(40 * historical f99) + 1.
 K20_SIDES = {
     1: (948, 915),
@@ -32,7 +32,8 @@ K20_SIDES = {
     12: (243, 243),
     13: (90, 90),
 }
-GRID_SHAPE = "k20"            # One grid per function. A (ny,nx) pair selects a manual grid.
+GRID_SHAPE = "k20"           # Scale the interval count on each axis, or set a fixed (ny, nx).
+F_PRIOR = None               # Prior bandwidth in cycles per physical unit. None uses K20_SIDES.
 
 X_RANGE = (0.0, 1.0)
 Y_RANGE = (0.0, 1.0)
@@ -48,6 +49,7 @@ ROUTE_STAGE = None           # None selects a stage automatically. Choose 1-7 to
 
 # 2. Regression and phase correction
 REGRESSION_MODEL = 0         # 0 compare both models / 1 Multi-KNN / 2 Multi-RBF
+REGRESSION_SCALING = "isotropic"  # Preserve physical aspect ratio. Also accepts "minmax" and "standard".
 PHASE_CORRECTION = 4         # 0 off / 1 plane wave / 2 spherical wave / 3 quadratic / 4 automatic
 RBF_MEMBERS = [(0.70, 1e-5), (0.85, 1e-6), (1.00, 1e-5),
                (1.12, 1e-4), (1.25, 1e-3)]
@@ -227,7 +229,8 @@ def _axis_limits(name, limits, length):
 class ScanGrid:
     """Map array indices (row, column) to physical coordinates (x, y), including both endpoints."""
 
-    def __init__(self, shape, x_range=None, y_range=None, *, Lx=None, Ly=None, prediction_only=False):
+    def __init__(self, shape, x_range=None, y_range=None, *, Lx=None, Ly=None, prediction_only=False,
+                 regression_scaling=None):
         self.shape = resolve_grid_shape(shape, min_points=2 if prediction_only else 3)
         self.ny, self.nx = self.shape
         self.x_range = _axis_limits("x", x_range, Lx)
@@ -235,6 +238,11 @@ class ScanGrid:
         x0, x1 = self.x_range
         y0, y1 = self.y_range
         self.lengths = (x1 - x0, y1 - y0)
+        self.intervals = np.array([self.ny - 1, self.nx - 1])
+        self.intervals.setflags(write=False)
+        self.regression_scaling = REGRESSION_SCALING if regression_scaling is None else regression_scaling
+        if not isinstance(self.regression_scaling, str) or self.regression_scaling not in ("minmax", "standard", "isotropic"):
+            raise ValueError('REGRESSION_SCALING must be "minmax", "standard" or "isotropic".')
         self.dx = (x1 - x0) / (self.nx - 1)
         self.dy = (y1 - y0) / (self.ny - 1)
         self.x = np.linspace(x0, x1, self.nx)
@@ -243,6 +251,52 @@ class ScanGrid:
             raise ValueError("Adjacent grid points are indistinguishable over this range. Check the units and grid size.")
         self.x.setflags(write=False)
         self.y.setflags(write=False)
+
+    def to_unit(self, x, y):
+        """Map physical (x, y) to dimensionless (u, v) without clipping."""
+        return ((np.asarray(x) - self.x[0]) / self.lengths[0],
+                (np.asarray(y) - self.y[0]) / self.lengths[1])
+
+    def from_unit(self, u, v):
+        """Recover the physical (x, y) axes or point coordinates."""
+        return (self.x[0] + np.asarray(u) * self.lengths[0],
+                self.y[0] + np.asarray(v) * self.lengths[1])
+
+    def unit_rc(self, coords):
+        """Map integer or fractional (row, column) indices directly to (v, u)."""
+        return np.asarray(coords, dtype=float) / self.intervals
+
+    def unit_axes(self, axes):
+        return tuple(a / n for a, n in zip(axes, self.intervals))
+
+    def offsets(self, coords):
+        """Physical offsets in array order, independent of the origin."""
+        return np.asarray(coords, dtype=float) * (self.dy, self.dx)
+
+    def output_grid(self, shape):
+        return ScanGrid(shape, self.x_range, self.y_range, prediction_only=True,
+                        regression_scaling=self.regression_scaling)
+
+    def stage_shape(self, base, *, budget=None):
+        """Target a common pitch on both axes, with cap for a small pilot or a limited budget."""
+        spans = np.asarray(self.lengths[::-1])
+        counts = (base - 1) * (spans / spans.min())
+        nearest = np.rint(counts)
+        counts = np.where(abs(counts - nearest) <= 4 * np.spacing(counts), nearest, counts)
+        cap = self.intervals
+        if budget is not None and np.prod(np.minimum(cap, np.ceil(counts))+1) > budget:
+            if budget < 16:
+                raise ValueError("At least 16 points are required for a two-axis spline.")
+            low, high = 0., 1.
+            for _ in range(40):
+                mid = (low + high) / 2
+                test = np.clip(np.ceil(mid * counts), 3, cap)
+                if np.prod(test + 1) <= budget:
+                    low = mid
+                else:
+                    high = mid
+            counts = np.maximum(3, np.ceil(low * counts))
+        return tuple(map(int, np.minimum(cap, np.ceil(counts)) + 1))
 
     def xy(self, coords):
         rows, cols = np.asarray(coords).T
@@ -258,7 +312,7 @@ class ScanGrid:
 
     def metadata(self):
         return dict(shape=self.shape, x_range=self.x_range, y_range=self.y_range,
-                    lengths=self.lengths, spacing=(self.dx, self.dy))
+                    lengths=self.lengths, spacing=(self.dx, self.dy), regression_scaling=self.regression_scaling)
 
     @property
     def extent(self):
@@ -268,16 +322,17 @@ class ScanGrid:
 
     @property
     def aspect_ratio(self):
-        return (self.nx * self.dx) / (self.ny * self.dy)
+        return self.lengths[0] / self.lengths[1]
 
     @property
     def display_ratio(self):
-        # Limit the display aspect ratio only for extremely narrow or short plots.
+        # Limit the figure size, while keeping equal physical scale on the axes.
         return np.clip(self.aspect_ratio, 0.5, 3.0)
 
     def set_axes(self, ax, ticks=5):
-        left, right, bottom, top = self.extent
-        ax.set(xlim=(left, right), ylim=(bottom, top), aspect=self.aspect_ratio / self.display_ratio)
+        # Keep the image pixel centers at their measured locations, but crop the half-pixel margins.
+        ax.set(xlim=self.x_range, ylim=self.y_range[::-1], aspect="equal")
+        ax.set(xlabel="x", ylabel="y")
         ax.set_xticks(np.linspace(*self.x_range, min(ticks, self.nx)))
         ax.set_yticks(np.linspace(*self.y_range, min(ticks, self.ny)))
 
@@ -292,8 +347,9 @@ class ScanGrid:
         if not (np.all((self.x[0] <= x) & (x <= self.x[-1])) and
                 np.all((self.y[0] <= y) & (y <= self.y[-1]))):
             raise ValueError("The coordinates lie outside the specified scan range.")
-        row = np.rint((y - self.y[0]) / self.dy).astype(int)
-        col = np.rint((x - self.x[0]) / self.dx).astype(int)
+        u, v = self.to_unit(x, y)
+        row = np.rint(v * (self.ny - 1)).astype(int)
+        col = np.rint(u * (self.nx - 1)).astype(int)
         return row, col
 
     def initial_stride(self, stride=None):
@@ -601,8 +657,8 @@ def _benchmark_reader(grid, number, value_type, settings):
         x, y = np.broadcast_arrays(x, y)
         if any(a.dtype.kind not in "iuf" or not np.isfinite(a).all() for a in (x, y)):
             raise ValueError("x and y must be finite real coordinates.")
-        u = (x - grid.x_range[0]) / grid.lengths[0] - shift[0]
-        v = (y - grid.y_range[0]) / grid.lengths[1] - shift[1]
+        u, v = grid.to_unit(x, y)
+        u, v = u - shift[0], v - shift[1]
         tau = 2 * np.pi
         def bump(cx, cy, width):
             return np.exp(-0.5 * (((u-cx)/width)**2 + ((v-cy)/width)**2))
@@ -828,10 +884,51 @@ def read_one(x, y, option=None):
         raise ValueError("Use DEVICE_FUNCTION only for function 13 alone in measurement-only mode.")
     n = numbers[0]
     plans = _plan_sources(SCAN_MODE, n, FUNCTION_MODES, FUNCTIONS,
-                          ScanGrid(k20_shape(n,VALUE_TYPE) if GRID_SHAPE=="k20" else GRID_SHAPE, X_RANGE, Y_RANGE), VALUE_TYPE,
+                          input_grid(n, VALUE_TYPE, GRID_SHAPE), VALUE_TYPE,
                           antenna_settings(), CUSTOM_FUNCTION, DEVICE_FUNCTION)
     reader = next(iter(plans.values()))[n][0]
     return reader(x, y)
+
+
+class RegressionCoordinates:
+    """Use one fitted coordinate transform for training and prediction, in (row, column) order."""
+
+    def __init__(self, grid, train):
+        self.grid = grid
+        self.method = grid.regression_scaling
+        lengths = np.asarray(grid.lengths[::-1])
+        self.shift = np.zeros(2)
+        if self.method == "standard":
+            offsets = grid.offsets(train)
+            self.shift = offsets.mean(axis=0)
+            scale = offsets.std(axis=0)
+            constant = np.ptp(offsets, axis=0) == 0
+            self.shift[constant] = offsets[0, constant]
+            scale[constant] = 1.
+        elif self.method == "isotropic":
+            scale = np.full(2, lengths.max())
+        else:
+            scale = lengths
+        self.scale = scale
+        self.unit_square = self.method == "minmax" or (self.method == "isotropic" and lengths[0] == lengths[1])
+        self.low = -self.shift / scale
+        self.high = (lengths - self.shift) / scale
+        self.step = np.array([grid.dy, grid.dx]) / scale
+
+    def transform(self, rc):
+        if self.unit_square:
+            return self.grid.unit_rc(rc)
+        return (self.grid.offsets(rc) - self.shift) / self.scale
+
+    def transform_xy(self, xy):
+        """Map physical (x, y) positions to regression coordinates in the same axis order."""
+        origin = (self.grid.x[0], self.grid.y[0])
+        return (np.asarray(xy, dtype=float) - origin - self.shift[::-1]) / self.scale[::-1]
+
+    def inverse_xy(self, features_xy):
+        """Map regression coordinates in (x, y) order back to physical positions."""
+        origin = (self.grid.x[0], self.grid.y[0])
+        return np.asarray(features_xy, dtype=float) * self.scale[::-1] + self.shift[::-1] + origin
 
 
 class FastKNNEnsemble:
@@ -841,14 +938,12 @@ class FastKNNEnsemble:
     Use predict_full_map() to estimate the mean (mu) and variance (var) across the full 2D grid.
     """
 
-    def __init__(self, random_seed: int = 42, *, spacing=(1.0, 1.0)):
+    def __init__(self, random_seed: int = 42, *, grid=None, spacing=(1.0, 1.0)):
         dx, dy = spacing
         if not all(np.isfinite(d) and d > 0 for d in (dx, dy)):
             raise ValueError("KNN grid spacings dx and dy must be positive.")
-        # Remove the common origin and use the same length unit on both axes. Round the spacing ratio
-        # to keep unit-conversion errors from changing the order of equidistant neighbors.
-        self._distance_unit = min(dx, dy)
-        self._step_yx = np.round(np.array([dy, dx]) / self._distance_unit, 14)
+        self.grid = grid
+        self._step_yx = np.array([dy, dx])
         self.configs = [
             {"k": 3, "power": 1.5, "subsample": 1.00},
             {"k": 4, "power": 2.0, "subsample": 0.88},
@@ -864,7 +959,13 @@ class FastKNNEnsemble:
         self.n_samples = 0
 
     def fit(self, coords: np.ndarray, values: np.ndarray, stage: int = 1):
-        coords = np.asarray(coords) * self._step_yx
+        coords = np.asarray(coords, dtype=float)
+        if self.grid is not None:
+            self.distance_tree = cKDTree(self.grid.offsets(coords))
+            self.features = RegressionCoordinates(self.grid, coords)
+            coords = self.features.transform(coords)
+        else:
+            coords = coords * self._step_yx
         self.models.clear()
         self.n_samples = len(values)
         rng = np.random.default_rng(self.seed + stage * 101 + self.n_samples)
@@ -891,7 +992,8 @@ class FastKNNEnsemble:
             )
 
     def predict_points(self, query_coords: np.ndarray, *, return_members=False):
-        query_coords = np.asarray(query_coords) * self._step_yx
+        rc = np.asarray(query_coords, dtype=float)
+        query_coords = self.features.transform(rc) if self.grid is not None else rc * self._step_yx
         n_models = len(self.models)
         dtype = np.result_type(self.models[0]["values"].dtype, np.float64)
         preds = np.empty((n_models, len(query_coords)), dtype=dtype)
@@ -914,19 +1016,31 @@ class FastKNNEnsemble:
 
         mu = np.mean(preds, axis=0)
         var = np.var(preds, axis=0)
-        min_dist_global *= self._distance_unit
+        if self.grid is not None:
+            # The legacy acquisition policy needs physical distance, independent of the regression metric.
+            min_dist_global = self.distance_tree.query(self.grid.offsets(rc), k=1)[0]
         if return_members:
             return mu, var, min_dist_global, preds
         return mu, var, min_dist_global
 
     def predict_full_map(self, shape: tuple, *, return_members=False):
-        H, W = shape
-        rr, cc = np.meshgrid(np.arange(H), np.arange(W), indexing="ij")
-        grid_coords = np.column_stack([rr.ravel(), cc.ravel()])
-        mu, var, min_d, members = self.predict_points(grid_coords, return_members=True)
-        maps = mu.reshape(shape), var.reshape(shape), min_d.reshape(shape)
+        # Bound temporary neighbour arrays even for wide, densely sampled scan windows.
+        ny, nx = shape
+        size = ny * nx
+        dtype = np.result_type(self.models[0]["values"].dtype, np.float64)
+        mu, var, distance = np.empty(size, dtype=dtype), np.empty(size), np.empty(size)
         if return_members:
-            return (*maps, members.reshape(-1, H, W))
+            members = np.empty((len(self.models), size), dtype=dtype)
+        for start in range(0, size, 32768):
+            end = min(start + 32768, size)
+            rc = np.column_stack(np.divmod(np.arange(start, end), nx))
+            result = self.predict_points(rc, return_members=return_members)
+            mu[start:end], var[start:end], distance[start:end] = result[:3]
+            if return_members:
+                members[:, start:end] = result[3]
+        maps = mu.reshape(shape), var.reshape(shape), distance.reshape(shape)
+        if return_members:
+            return (*maps, members.reshape(-1, ny, nx))
         return maps
 
 
@@ -1173,7 +1287,7 @@ def _phase_cv_score(kind, grid, coords, uv, values, links, folds):
         if params is None:
             return None
         wave = np.exp(1j * _phase_angle(kind, params, uv))
-        knn = FastKNNEnsemble(random_seed=2026, spacing=(grid.dx, grid.dy))
+        knn = FastKNNEnsemble(random_seed=2026, grid=grid)
         knn.fit(coords[train], values[train]*wave[train].conj(), stage=1)
         pred = knn.predict_points(coords[valid])[0] * wave[valid]
         error[valid] = np.abs(pred - values[valid])
@@ -1228,7 +1342,7 @@ def choose_phase(grid, coords, values, requested):
 class PhaseKNNEnsemble(FastKNNEnsemble):
     """Fit phase-corrected values. Restore the original phase for predictions and all saved data."""
     def __init__(self, grid, info):
-        super().__init__(random_seed=2026, spacing=(grid.dx, grid.dy))
+        super().__init__(random_seed=2026, grid=grid)
         self.grid = grid
         self.info = info
         self.kernel_mean = None
@@ -1292,8 +1406,6 @@ class MultiRBFEnsemble:
         self.stride = stride
         self.configs = rbf_settings(configs)
         self.kernel_mean = None
-        self.step = np.array([grid.dy, grid.dx])
-        self.extent = np.asarray(grid.shape, float)-1
 
     def _wave(self, rc):
         uv = _phase_uv(self.grid, rc)
@@ -1315,18 +1427,21 @@ class MultiRBFEnsemble:
         yield from self._boxes(idx[z>=right[axis]], right, hi)
 
     def fit(self, coords, values, stage=1):
-        self.coords = np.asarray(coords, dtype=float)
+        self.features = RegressionCoordinates(self.grid, coords)
+        self.coords = self.features.transform(coords)
+        self.width = (self.stride / min(self.grid.intervals) if self.features.unit_square
+                      else self.stride * max(self.features.step))
         self.n_samples = len(coords)
-        self.tree = cKDTree(self.coords*self.step)
+        self.tree = cKDTree(self.grid.offsets(coords))
         values = np.asarray(values)
-        data = values*self._wave(self.coords).conj() if self.info["selected"] else values
+        data = values*self._wave(coords).conj() if self.info["selected"] else values
         self.dtype = np.result_type(data.dtype, np.float64)
         self.patches = []
-        for idx,lo,hi in self._boxes(np.arange(len(coords)),np.zeros(2),self.extent):
+        for idx,lo,hi in self._boxes(np.arange(len(coords)),self.features.low,self.features.high):
             pts = self.coords[idx]
             rr, ir = np.unique(pts[:,0], return_inverse=True)
             cc, ic = np.unique(pts[:,1], return_inverse=True)
-            width = self.stride
+            width = self.width
             # Reuse the same measurement locations and initial phase at every scale.
             sq = cdist(pts/width, pts/width, "sqeuclidean")
             weights = []
@@ -1345,9 +1460,9 @@ class MultiRBFEnsemble:
     def _taper(self, q, lo, hi, j):
         w = np.ones_like(q, dtype=float)
         fade = max(0.12*(hi[j]-lo[j]), 1e-9)
-        if lo[j]>0:
+        if lo[j]>self.features.low[j]:
             w *= np.clip((q-lo[j])/fade,0.,1.)
-        if hi[j]<self.extent[j]:
+        if hi[j]<self.features.high[j]:
             w *= np.clip((hi[j]-q)/fade,0.,1.)
         return w
 
@@ -1383,7 +1498,7 @@ class MultiRBFEnsemble:
         return members
 
     def predict_points(self, query_coords, *, return_members=False):
-        q = np.asarray(query_coords,dtype=float)
+        q = self.features.transform(query_coords)
         pred = np.zeros((len(self.configs),len(q)),dtype=self.dtype)
         total = np.zeros(len(q))
         for lo,hi,pts,rr,cc,offset,weights in self.patches:
@@ -1395,21 +1510,23 @@ class MultiRBFEnsemble:
                 sq = cdist(q[keep],pts,"sqeuclidean")
                 for member,(ell,coef,table) in enumerate(weights):
                     pred[member,keep] += w[keep]*(self._kernel(sq,ell) @ coef + offset)
-        members = self._field(pred/total,q)
-        dist = self.tree.query(q*self.step,k=1)[0]
+        members = self._field(pred/total,query_coords)
+        dist = self.tree.query(self.grid.offsets(query_coords),k=1)[0]
         out = members.mean(0),members.var(0),dist
         return (*out,members) if return_members else out
 
     def predict_grid(self, shape, *, full=False, return_members=False):
-        rows,cols = (np.linspace(0.,end,n) for end,n in zip(self.extent,shape))
+        rows,cols = (np.linspace(lo,hi,n) for lo,hi,n in zip(self.features.low,self.features.high,shape))
         members = self._axes(rows,cols)
-        coords = np.stack(np.meshgrid(rows,cols,indexing="ij"),axis=-1).reshape(-1,2)
+        rc_axes = (np.linspace(0., 1., n) for n in shape)
+        coords = np.stack(np.meshgrid(*rc_axes,indexing="ij"),axis=-1).reshape(-1,2)
         if full:
             self.kernel_mean = members.mean(0)
+        coords *= self.grid.intervals
         members = self._field(members,coords)
         if not full:
             return members.mean(0)
-        distance = self.tree.query(coords*self.step,k=1)[0].reshape(shape)
+        distance = self.tree.query(self.grid.offsets(coords),k=1)[0].reshape(shape)
         out = members.mean(0),members.var(0),distance
         return (*out,members) if return_members else out
 
@@ -1436,7 +1553,7 @@ def _new_ensemble(grid, phase, model_id, stride, rbf_configs):
         return MultiRBFEnsemble(grid, phase, stride, rbf_configs)
     if phase["selected"]:
         return PhaseKNNEnsemble(grid, phase)
-    return FastKNNEnsemble(random_seed=2026, spacing=(grid.dx, grid.dy))
+    return FastKNNEnsemble(random_seed=2026, grid=grid)
 
 
 def _validation_loss(values, predicted):
@@ -1877,12 +1994,49 @@ def plot_scan_routes(result, stage=1):
     return fig
 
 
-def k20_shape(number, mode):
-    """Read the fixed input table. Never inspect a new reference field to choose the grid."""
-    if number not in K20_SIDES or mode not in MODES:
-        raise ValueError("Supply an explicit (ny,nx) or add the function to K20_SIDES.")
-    side = K20_SIDES[number][int(mode=="complex")]
-    return (side,side)
+def _scan_ranges(x_range, y_range):
+    return (_axis_limits("x", X_RANGE if x_range is None else x_range, None),
+            _axis_limits("y", Y_RANGE if y_range is None else y_range, None))
+
+
+def _axis_count(length, rate):
+    """Use a ceiling on intervals, allowing for roundoff near exact integers."""
+    intervals = length * rate
+    if not np.isfinite(intervals) or intervals <= 0:
+        raise ValueError("Check the physical lengths, frequency and sampling rate.")
+    closest = round(intervals)
+    if closest and abs(intervals - closest) <= 4 * np.spacing(intervals):
+        intervals = closest
+    return int(np.ceil(intervals)) + 1
+
+
+def k20_shape(number, mode, x_range=None, y_range=None, *, f_prior=None):
+    """Count input nodes (ny, nx) at 40 times the prior frequency, including endpoints."""
+    if mode not in MODES:
+        raise ValueError("Select a real or complex field.")
+    if f_prior is None:
+        f_prior = F_PRIOR
+    if f_prior is None:
+        if number not in K20_SIDES:
+            raise ValueError("Supply a prior frequency or an explicit (ny, nx) for this function.")
+        rate = K20_SIDES[number][int(mode == "complex")] - 1
+    else:
+        if (isinstance(f_prior, (bool, np.bool_)) or
+                not isinstance(f_prior, (float, int, np.floating, np.integer)) or
+                not np.isfinite(f_prior) or f_prior <= 0):
+            raise ValueError("F_PRIOR must be a positive finite frequency in cycles per unit.")
+        rate = 40 * float(f_prior)
+    xr, yr = _scan_ranges(x_range, y_range)
+    return tuple(max(3, _axis_count(b-a, rate)) for a,b in (yr,xr))
+
+
+def input_grid(number, mode, shape="k20", *, x_range=None, y_range=None, f_prior=None,
+               regression_scaling=None):
+    """Build one grid for acquisition, prediction, validation and plotting."""
+    xr, yr = _scan_ranges(x_range, y_range)
+    if isinstance(shape, str) and shape == "k20":
+        shape = k20_shape(number, mode, xr, yr, f_prior=f_prior)
+    return ScanGrid(shape, xr, yr, regression_scaling=regression_scaling)
 
 
 def _relative_error(pred, truth):
@@ -2040,14 +2194,16 @@ def _smooth_surface(axes, values):
     """Project a measured rectangle onto smooth modes, then shrink noise singular values."""
     factors = []
     for nodes in axes:
-        q, r = np.linalg.qr(_fourier_design(nodes, 10))
+        width = max(1, round(10*(len(nodes)-1)/32))
+        q, r = np.linalg.qr(_fourier_design(nodes, width))
         factors.append((q, np.linalg.inv(r)))
     (qy, iy), (qx, ix) = factors
     block = qy.conj().T @ values @ qx.conj()
     residual = values-qy@block@qx.T
     sigma = np.linalg.norm(residual)/np.sqrt(values.size-block.size)
     left, singular, right = np.linalg.svd(block, full_matrices=False)
-    shrunk = np.sqrt(np.maximum(0., singular**2-4*len(singular)*sigma**2))
+    edge = (np.sqrt(block.shape[0]) + np.sqrt(block.shape[1])) * sigma
+    shrunk = np.sqrt(np.maximum(0., singular**2-edge**2))
     coef = iy @ ((left*shrunk)@right) @ ix.T
 
     def evaluate(shape=None, points=None):
@@ -2055,8 +2211,8 @@ def _smooth_surface(axes, values):
             y, x = [np.linspace(0., 1., n) for n in shape]
         else:
             y, x = points.T
-        a = _fourier_design(y, 10) @ coef
-        b = _fourier_design(x, 10)
+        a = _fourier_design(y, coef.shape[0]//2) @ coef
+        b = _fourier_design(x, coef.shape[1]//2)
         result = a@b.T if points is None else np.sum(a*b, axis=1)
         return result if np.iscomplexobj(values) else result.real
     return evaluate, sigma
@@ -2095,7 +2251,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     from scipy.linalg import qr
     from scipy.ndimage import zoom
     shape = grid.shape
-    extent = np.array(shape)-1
+    extent = grid.intervals
     z = np.full(shape,np.nan,dtype=complex if mode=="complex" else float)
     mask = np.zeros(shape,bool)
     origin,spacing = _check_route(grid,order,scope,origin,spacing)
@@ -2153,11 +2309,9 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         return pool[[part[np.argmax(var[part])] if i%2 else rng.choice(part)
                      for i,part in enumerate(np.array_split(np.arange(len(pool)),size))]]
 
-    def normalized(axes):
-        return tuple(a/n for a,n in zip(axes,extent))
 
     def score(surface,q):
-        return _relative_error(surface(points=q/extent),z[tuple(q.T)]) if len(q) else None
+        return _relative_error(surface(points=grid.unit_rc(q)),z[tuple(q.T)]) if len(q) else None
 
     def checkpoint(surface,label,q,err,noise_rms=None,corrected=None, *, transfer=None):
         nonlocal previous,limit,radial_order,checked_surface,last_probes
@@ -2196,7 +2350,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  rejected_after_pilot=0,new_measured=len(coords),cum_measured=count(),batches=batches,
                  new_coords=np.vstack(visits[-len(batches):]),fit_coords=coords,pilot_count=0,
                  pilot_spacing=None,batch_spacing=spacing,mu_map=field,var_threshold=0.,
-                 stage_fmax=freq,check_nrmse=err,noise_rms=noise_rms,corrected_check=corrected,frequency_change=delta,method=label,
+                 working_shape=tuple(map(len,axes)),stage_fmax=freq,check_nrmse=err,noise_rms=noise_rms,corrected_check=corrected,frequency_change=delta,method=label,
                  budget=limit,reserved=0,available=max(0,limit-before),budget_overrun=max(0,count()-limit),
                  **feedback)
         if transfer is not None:
@@ -2206,9 +2360,10 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
             on_stage(h)
         return stable and err is not None and err<=JOINT_ERROR
 
-    # All sources begin with the same nine-by-nine pilot and directional line checks.
+    # Fit the pilot on a physical rectangle, then check both central profiles.
     stage,batches = 1,[]
-    axes = [_nodes(n,9) for n in shape]
+    pilot_shape = grid.stage_shape(9, budget=INITIAL_LIMIT)
+    axes = [_nodes(n,k) for n,k in zip(shape,pilot_shape)]
     values = lattice(*axes)
     pilot = np.vstack(batches)
     tick = perf_counter()
@@ -2218,7 +2373,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     model = _new_ensemble(grid,info,model_id,stride,configs)
     model.fit(pilot,z[tuple(pilot.T)],stage=1)
     times["fit"] += perf_counter()-tick
-    surface = _surface(normalized(axes),values,3,cubic_backend=stage_cubic)
+    surface = _surface(grid.unit_axes(axes),values,3,cubic_backend=stage_cubic)
     label = "pilot spline"
     checkpoint(surface,label,[],None)
     stage,batches = 2,[]
@@ -2248,16 +2403,17 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     # Both central profiles must indicate moderate unresolved variation.
     # A fixed lattice is used only when the nominal sampling density supports it.
     rms = np.sqrt(np.mean(np.abs(values)**2))
+    smoothing_shape = grid.stage_shape(33)
     smooth = (rms>0 and min(residuals)>.005*rms and max(residuals)<.02*rms
-              and limit-count()>=33**2+192 and checks>=192)
+              and limit-count()>=np.prod(smoothing_shape)+192 and checks>=192)
     if smooth:
-        axes = [_nodes(n,33) for n in shape]
+        axes = [_nodes(n,k) for n,k in zip(shape,smoothing_shape)]
         validation = []
         reason = "noise check failed"
         for stage in (3,4):
             batches = []
             if stage==3:
-                surface, sigma = _smooth_surface(normalized(axes), lattice(*axes))
+                surface, sigma = _smooth_surface(grid.unit_axes(axes), lattice(*axes))
                 label = "spectral shrinkage"
             if limit-count()<96:
                 reason = "budget"
@@ -2267,7 +2423,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
             validation.append(q)
             all_q = np.vstack(validation)
             observed = z[tuple(all_q.T)]
-            residual = surface(points=all_q/extent)-observed
+            residual = surface(points=grid.unit_rc(all_q))-observed
             signal = np.mean(abs(observed)**2)-sigma**2
             corrected = (np.sqrt(max(0.,np.mean(abs(residual)**2)-sigma**2)/signal)
                          if signal>0 else None)
@@ -2304,31 +2460,40 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 compare = False
                 scattered_fit = False
                 if stage==3:
-                    side = 45 if noisy else (21 if coarse else 41)
-                    axes = [_nodes(n,side) for n in shape]
+                    base = 45 if noisy else (21 if coarse else 41)
+                    # Leave room for fresh checks and local refinement after the first tensor.
+                    room = limit - count()
+                    if room < 80:
+                        reason = "budget"
+                        break
+                    counts = grid.stage_shape(base, budget=min(room - 64, int(.60 * room)))
+                    axes = [_nodes(n,k) for n,k in zip(shape,counts)]
                     if np.prod(list(map(len,axes)))+64>limit-count():
                         reason = "budget"
                         break
                     values = lattice(*axes)
                 else:
-                    side = 2*side-1
-                    if side>min(shape) or limit-count()<80:
+                    next_shape = np.minimum(2*np.asarray(values.shape)-1, shape)
+                    if tuple(next_shape)==values.shape or limit-count()<80:
                         reason = "resolution or budget"
                         break
-                    fine = [_nodes(n,side) for n in shape]
+                    fine = [_nodes(n,k) for n,k in zip(shape,next_shape)]
                     sharp = abs(values-gaussian_filter(values,.7))
-                    priority = zoom(gaussian_filter(sharp,.65),side/len(values),order=1)
-                    priority[::2,::2] = -1
+                    priority = zoom(gaussian_filter(sharp,.65),next_shape/values.shape,order=1)
+                    nested = [np.isin(new,old) for new,old in zip(fine,axes)]
+                    priority[np.ix_(*nested)] = -1
                     # Size the batch by the support of high curvature. Bound work near the noise floor.
                     support = np.count_nonzero(priority>.009*abs(values).max())
+                    # At the same pitch, a rectangle can contain more high-curvature cells.
+                    span_ratio = (max(next_shape)-1) / (min(next_shape)-1)
                     if noisy:
                         quota = (round(1300*(1+tail_weight)/2) if stage==4
                                  else round(580*tail_weight))
                     elif coarse:
-                        quota = int(.48*np.clip(support,360,1750))
+                        quota = int(.48*np.clip(support,360,1750*span_ratio))
                     else:
-                        quota = int(np.clip(.45+.15*(max(bw)/30)**2,.45,.65)*np.clip(support,360,2500))
-                    quota = min(limit-count()-64,quota)
+                        quota = int(np.clip(.45+.15*(max(bw)/30)**2,.45,.65)*np.clip(support,360,2500*span_ratio))
+                    quota = min(limit-count()-64,quota,np.count_nonzero(priority>=0))
                     idx = np.argsort(-priority.ravel(),kind="stable")[:quota]
                     i,j = np.unravel_index(idx,priority.shape)
                     read(np.column_stack((fine[0][i], fine[1][j])))
@@ -2336,7 +2501,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     known = mask[np.ix_(*fine)]
                     observations = z[np.ix_(*fine)][known]
                     degree = 5 if noisy else 3
-                    scattered_fit = not noisy and side >= 257
+                    scattered_fit = not noisy and min(next_shape) >= 257
                     compare = (adaptive_order and not scattered_fit and
                                min(checks, limit-count(), mask.size-count()) >= 32)
                     candidates = {}
@@ -2347,20 +2512,20 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     axes, values = fine, candidates[degree]
                     transfer = dict(transfer_degree=degree, transfer_nrmse={}, transfer_n=0)
                 if compare:
-                    fits = {k: _surface(normalized(axes), v, 3, cubic_backend=stage_cubic)
+                    fits = {k: _surface(grid.unit_axes(axes), v, 3, cubic_backend=stage_cubic)
                             for k, v in candidates.items()}
                     label = "local spline"
                 elif scattered_fit:
                     from scipy.interpolate import CloughTocher2DInterpolator
                     xy = np.argwhere(mask & np.isfinite(z))
-                    fit = CloughTocher2DInterpolator(xy/extent,z[tuple(xy.T)])
+                    fit = CloughTocher2DInterpolator(grid.unit_rc(xy),z[tuple(xy.T)])
                     def scattered(shape=None, points=None, fit=fit):
                         if points is not None:
                             return fit(points)
                         return fit(np.linspace(0,1,shape[0])[:,None],np.linspace(0,1,shape[1])[None,:])
                     surface,label = scattered,"local scattered cubic"
                 else:
-                    surface = _surface(normalized(axes),values,3,cubic_backend=stage_cubic)
+                    surface = _surface(grid.unit_axes(axes),values,3,cubic_backend=stage_cubic)
                     label = "local spline"
                 q = probes(32)
                 read(q)
@@ -2418,7 +2583,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     values[rest] = c @ np.linalg.pinv(p[:,keep],rcond=1.e-11) @ p
                     values[np.ix_(rest,keep)] = c
                     for k in (3,5,7,9,13,17):
-                        trial = _surface(normalized(axes),values.T if transpose else values,k,power,
+                        trial = _surface(grid.unit_axes(axes),values.T if transpose else values,k,power,
                                          cubic_backend=stage_cubic)
                         error = score(trial,train_check)
                         candidates.append((error if error is not None else np.inf,k,trial,power))
@@ -2502,7 +2667,8 @@ def _joint_detail(scan, model_id, configs, members, center, policy, rate, target
         center_info=dict(total=0,pilot=0,selected=0,final=0,ratio=None,bank=None,validation={}),
         pilot_fraction=0.,rbf_pilot_tuning=False,threshold_policy=policy,policy_name="Joint convergence",
         dynamic_rate=rate,target_ratio=target,n_fit=len(fit),n_fmax_extra=len(extra),
-        last_stats=dict(complexity_map=compute_4th_derivative_score(scan["accelerated_final"]),joint=True),
+        last_stats=dict(complexity_map=compute_4th_derivative_score(
+            scan["accelerated_final"], spacing=(grid.dx,grid.dy)),joint=True),
         fmax_mode=2,fmax_budget=max_checks,f_max_before=hist[0]["stage_fmax"],
         fmax_pilot_n=len(extra),fmax_limit=max_checks,fmax_check_ratio=last["check_nrmse"],
         fmax_checkpoint=hist[-2]["stage_fmax"],fmax_change_pct=100*delta if delta is not None else None,
@@ -2549,7 +2715,7 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
                         center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
                         scan_order=0, order_scope="all", scan_center=None, turn_spacing=None):
     """Run up to seven stages for validation or measurement only. The acquire callback returns values only at requested coordinates."""
-    grid = shape if isinstance(shape, ScanGrid) else ScanGrid(shape)
+    grid = shape if isinstance(shape, ScanGrid) else ScanGrid(shape, X_RANGE, Y_RANGE)
     shape = grid.shape
     H, W = shape
     if mode not in ("real", "complex"):
@@ -2831,10 +2997,9 @@ def _interpolate_field(measured_mask, measured_values, Lx, Ly, energy_fraction, 
     if values.shape != rows.shape or not np.isfinite(values).all():
         raise ValueError("Supply one finite reading per measured location.")
 
-    # Scale both axes equally for interpolation and use physical grid spacing for the FFT.
-    unit = max(Lx, Ly)
-    x = np.linspace(0, Lx / unit, W)
-    y = np.linspace(0, Ly / unit, H)
+    # Interpolate in the unit square. The subsequent FFT uses physical spacing.
+    x = np.linspace(0, 1, W)
+    y = np.linspace(0, 1, H)
     points = np.column_stack((x[cols], y[rows]))
     if len(points) < 3 or np.linalg.matrix_rank(points - points[0]) < 2:
         raise FrequencyUnavailable("2D interpolation requires at least three noncollinear samples.")
@@ -2914,8 +3079,8 @@ def uniform_grid_stats(f_max, n_measured, Lx, Ly, k=1):
     if not (f_max > 0 and k > 0 and Lx > 0 and Ly > 0):
         raise ValueError("f_max, k, Lx and Ly must be positive.")
     samples_per_unit = 2 * k * f_max
-    nx = int(np.ceil(Lx * samples_per_unit)) + 1
-    ny = int(np.ceil(Ly * samples_per_unit)) + 1
+    nx = _axis_count(Lx, samples_per_unit)
+    ny = _axis_count(Ly, samples_per_unit)
     return dict(_grid_counts(nx, ny, n_measured), k=k, spacing=1 / samples_per_unit)
 
 
@@ -3020,11 +3185,11 @@ def _frequency_probes(scan, acquire, budget):
     n = min(remaining, 128, max(12, remaining//8))
     q = _frequency_check_points(mask, n)
     # Predict using only data available before probing. Use the nearest value at the boundary.
-    xy = np.argwhere(mask)*step
-    pred = griddata(xy, z[mask], q*step, method="cubic")
+    xy = grid.unit_rc(np.argwhere(mask))
+    pred = griddata(xy, z[mask], grid.unit_rc(q), method="cubic")
     exterior = ~np.isfinite(pred)
     if exterior.any():
-        pred[exterior] = griddata(xy, z[mask], q[exterior]*step, method="nearest")
+        pred[exterior] = griddata(xy, z[mask], grid.unit_rc(q[exterior]), method="nearest")
     observed = measure(q)
     remaining -= n
     w = np.prod(np.sin(q*np.pi/(np.array(mask.shape)-1))**4, axis=1)
@@ -3140,7 +3305,7 @@ def scan_summary(result):
                 "fmax_check_ratio", "fmax_pilot_n", "fmax_change_pct", "fmax_status", "fmax_checkpoint",
                 "option", "scan_mode", "function_name", "var_threshold", "threshold_info", "threshold_policy", "policy_name", "final_threshold",
                 "error_reference", "target_ratio", "dynamic_rate", "antenna", "n_reference_extra", "phase_info",
-                "regression_model", "model_name", "rbf_configs", "center_check", "center_mode", "center_name", "center_info", "pilot_fraction", "rbf_pilot_tuning", "timing", "compute_s"):
+                "regression_model", "regression_scaling", "model_name", "rbf_configs", "center_check", "center_mode", "center_name", "center_info", "pilot_fraction", "rbf_pilot_tuning", "timing", "compute_s"):
         if key in result:
             summary[key] = result[key]
     if result["has_ground_truth"]:
@@ -3348,8 +3513,9 @@ def plot_frequency_diagnostics(scan):
             a.scatter(*xy.T,s=max(2,min(12,15000/len(xy))),color=color,alpha=.88,
                       linewidths=0,label=f"{label}   {len(xy):,}",rasterized=True)
     a.set(xlabel="x",ylabel="y")
-    a.set_box_aspect(1)
-    a.margins(.035)
+    g.set_axes(a)
+    if scan.get("antenna"):
+        a.set(xlabel="x (m)",ylabel="y (m)")
     a.legend(frameon=True,edgecolor="none",loc="upper left",fontsize=9,framealpha=.95,markerscale=1.4)
     a.set_title("Measurement locations",loc="left",pad=10,color=ink,weight="bold")
     b.set_title("Energy above each spatial frequency",loc="left",pad=10,color=ink,weight="bold")
@@ -3496,6 +3662,7 @@ def _compare_refits(scan, basis, enabled):
                 del arm,net,pred
             spec = scan["grid_k10"] or {}
             cache[kind] = dict(option=scan["option"],function=scan["function_name"],model=scan["model_name"],
+                regression_scaling=scan["regression_scaling"],
                 scan_mode=scan["scan_mode"],value_type=scan["mode"],center=scan["center_name"],
                 policy=scan["policy_name"],refit_kind=kind,applied=("No refit","Original kernels, all points","Multiscale RBF, all points")[kind],
                 n_fit=scan["n_fit"],n_fmax_extra=scan["n_fmax_extra"],measured=scan["n_measured"],
@@ -3527,16 +3694,15 @@ def predict_k10(scan):
 
     source = scan["grid"]
     shape = (spec["ny"], spec["nx"])
-    target = ScanGrid(shape, source.x_range, source.y_range, prediction_only=True)
+    target = source.output_grid(shape)
     if target.shape == source.shape:
         return target, scan["prediction"].copy()
 
     if isinstance(scan["model"], MultiRBFEnsemble):
         return target, scan["model"].predict_grid(shape)
     # The grids share both endpoints, so these expressions equal (y-y0)/dy and (x-x0)/dx.
-    # Keep fractional indices. The distance calculation applies the training spacings dx and dy once.
-    rows = np.arange(target.ny) * (source.ny - 1) / (target.ny - 1)
-    cols = np.arange(target.nx) * (source.nx - 1) / (target.nx - 1)
+    # The regressor uses its training transform on these fractional indices.
+    rows, cols = (np.linspace(0., n, m) for n,m in zip(source.intervals, target.shape))
     mean = np.empty(shape, dtype=scan["prediction"].dtype)
     batch = 32768  # Limit temporary neighbor search arrays even on large comparison grids.
     for start in range(0, mean.size, batch):
@@ -3858,7 +4024,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
 
 
 def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=None, y_range=None,
-                 base_stride=None, var_threshold=4.5e-4, energy_fraction=0.99, settings=None,
+                 regression_scaling=None, base_stride=None, var_threshold=4.5e-4, energy_fraction=0.99, settings=None,
                  custom_function=None, compute_k10=True, phase_correction=0,
                  regression_model=1, rbf_configs=None, center_check=False, threshold_cost=2., roughness_guard=3.,
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
@@ -3896,7 +4062,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
             raise ValueError(f"Enter a finite real number for {key}.")
     if not 0 < energy_fraction <= 1:
         raise ValueError("ENERGY_FRACTION must be in (0, 1].")
-    grid = ScanGrid(shape, x_range, y_range)
+    grid = ScanGrid(shape, *_scan_ranges(x_range, y_range), regression_scaling=regression_scaling)
     stride = None if base_stride is None else grid.initial_stride(base_stride)
     # Validate all options in advance to avoid unnecessary measurements if a later setting is invalid.
     if _sources is None:
@@ -3948,7 +4114,7 @@ def _on_reference_grid(item, baseline, enabled):
 
 
 def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression_model=0,
-               x_range=None, y_range=None, base_stride=None, var_threshold=0.0045,
+               x_range=None, y_range=None, regression_scaling=None, base_stride=None, var_threshold=0.0045,
                energy_fraction=0.99, settings=None, custom_function=None, compute_k10=True,
                phase_correction=4, rbf_configs=None, center_check=False, threshold_cost=2., roughness_guard=3.,
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
@@ -3961,7 +4127,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
     if 2 in models:
         rbf_configs = rbf_settings(rbf_configs)
     numbers = selected_options(option)
-    grid = ScanGrid(shape,x_range,y_range)
+    grid = ScanGrid(shape,*_scan_ranges(x_range,y_range),regression_scaling=regression_scaling)
     reader = custom_function
     if 13 in numbers and choice==0 and callable(custom_function):
         reader = _cached_measure(custom_function)
@@ -3969,7 +4135,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
     for model in models:
         runs[model] = run_selected(scan_mode, numbers, value_type, grid.shape,
             scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
-            x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,
+            x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,regression_scaling=grid.regression_scaling,
             budget_control=budget_control,fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
             var_threshold=var_threshold,energy_fraction=energy_fraction,settings=settings,
             custom_function=reader,compute_k10=compute_k10,phase_correction=phase_correction,
@@ -4005,7 +4171,8 @@ def run_experiments(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, cente
     policies=(1,2) if code==0 else (code,)
     model_code=check_regressor(regression_model,allow_both=True)
     models=(1,2) if model_code==0 else (model_code,)
-    grid=ScanGrid(shape,x_range,y_range)
+    grid=ScanGrid(shape,*_scan_ranges(x_range,y_range),regression_scaling=kwargs.get("regression_scaling"))
+    kwargs["regression_scaling"]=grid.regression_scaling
     numbers=selected_options(option, kwargs.get("_sources"))
     if 2 in models:
         rbf_settings(kwargs.get("rbf_configs"))
@@ -4059,9 +4226,12 @@ def stage_rows(cases):
             for num,r in group.items():
                 for h in r["history"]:
                     record=dict(option=num, function=r["function_name"], model=r["model_name"],
+                                regression_scaling=r["regression_scaling"],
                                 scan_order=r["scan_order"], order_scope=r["order_scope"], pilot_count=h["pilot_count"],
                                 pilot_spacing=h["pilot_spacing"], batch_spacing=h["batch_spacing"],
                                 center=r["center_name"],rbf_bank=r["center_info"]["bank"],policy=r["policy_name"],stage=h["stage"],new=h["new_measured"],
+                                working_ny=h.get("working_shape",(None,None))[0],
+                                working_nx=h.get("working_shape",(None,None))[1],
                                 n_fmax_extra=h.get("n_fmax_extra",0),cumulative=h["cum_measured"], threshold_used=h["var_threshold"] if h["stage"]>1 else None,
                                 next_threshold=h["next_threshold"] if h["stage"]<len(r["history"]) else None,
                                 feedback_n=h["feedback_n"],feedback_source=h["feedback_source"],
@@ -4090,6 +4260,7 @@ def comparison_rows(runs):
             def pct(key):
                 return 100*cal[key] if cal[key] is not None else None
             row = dict(option=number, function=s["function_name"], model=s["model_name"],
+                       regression_scaling=s["regression_scaling"],
                        scan_order=s["scan_order"],order_scope=s["order_scope"],fresh_reads=s["fresh_reads"],
                        scan_center_x=s["scan_center"][0],scan_center_y=s["scan_center"][1],
                        turn_spacing=s["turn_spacing"],
@@ -4128,6 +4299,8 @@ def comparison_rows(runs):
                        truth_fmax=s.get("f_max_truth"), fmax_delta=s.get("f_max_delta"),
                        fmax_relative_error_pct=s.get("f_max_relative_error_pct"),
                        fmax_unit="cycles/m" if s.get("antenna") else "cycles/unit",
+                       x0=s["grid"].x[0],x1=s["grid"].x[-1],y0=s["grid"].y[0],y1=s["grid"].y[-1],
+                       dx=s["grid"].dx,dy=s["grid"].dy,
                        energy_fraction=s["energy_fraction"], frequency_note=s["frequency_note"],
                        truth_frequency_note=s.get("truth_frequency_note"),
                        own_nx=own.get("nx"), own_ny=own.get("ny"),
@@ -4187,7 +4360,15 @@ def _save_arrays(item, path):
     arrays["accelerated_final"] = item["accelerated_final"]
     if item["accelerated_k10"] is not None:
         arrays["accelerated_k10"] = item["accelerated_k10"]
-    arrays.update(x=item["grid"].x,y=item["grid"].y,
+    features = item["model"].features
+    arrays.update(regression_scaling=features.method,
+                  regression_origin_xy=(features.grid.x[0], features.grid.y[0]),
+                  regression_shift_xy=features.shift[::-1], regression_scale_xy=features.scale[::-1],
+                  coords_regression_xy=features.transform(item["coords"])[:, ::-1],
+                  x=item["grid"].x,y=item["grid"].y,
+                  x_range=item["grid"].x_range, y_range=item["grid"].y_range,
+                  spacing=(item["grid"].dx,item["grid"].dy),
+                  coords_uv=item["grid"].unit_rc(item["coords"])[:,::-1],
                   scan_order=item["scan_order"],order_scope=item["order_scope"],scan_center=item["scan_center"],
                   turn_spacing=item["turn_spacing"] if item["turn_spacing"] is not None else np.nan,
                   sensor_coords_xy=item["sensor_coords_xy"],pilot_counts=[h["pilot_count"] for h in item["history"]],
@@ -4208,7 +4389,7 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             pilot_fraction=.25, rbf_pilot_tuning=True, phase_correction=4,
             base_stride=None, var_threshold="auto", dynamic_rate=.5, target_ratio=1.,
             threshold_cost=2., roughness_guard=3., rbf_configs=None,
-            x_range=None, y_range=None, settings=None, energy_fraction=.99,
+            x_range=None, y_range=None, f_prior=None, regression_scaling=None, settings=None, energy_fraction=.99,
             custom_function=None, device_function=None, compute_k10=True,
             function_modes=None, functions=None,
             scan_order=0, order_scope="all", scan_center=None, turn_spacing=None,
@@ -4225,7 +4406,10 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
         fmax_mode = FMAX_MODE
     numbers = selected_options(option,functions)
     manual = None if preset else resolve_grid_shape(shape)
-    grids = {n:ScanGrid(k20_shape(n,value_type) if preset else manual,x_range,y_range) for n in numbers}
+    x_range, y_range = _scan_ranges(x_range, y_range)
+    grids = {n: input_grid(n, value_type, "k20" if preset else manual,
+                           x_range=x_range, y_range=y_range, f_prior=f_prior,
+                           regression_scaling=regression_scaling) for n in numbers}
     plans = _plan_sources(scan_mode, option, function_modes, functions,
                           grids, value_type,
                           settings, custom_function, device_function)
@@ -4247,6 +4431,7 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             group = {}
             for number in options:
                 part = run_experiments(mode,(number,),value_type,grids[number].shape,
+                    regression_scaling=grids[number].regression_scaling,
                     scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
                     regression_model=regression_model,center_mode=center_mode,threshold_policy=threshold_policy,
                     center_check=center_check,pilot_fraction=pilot_fraction,rbf_pilot_tuning=rbf_pilot_tuning,
@@ -4306,7 +4491,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
         for mode,c,p,m,n,item in iter_scans(all_runs):
             name=f"mode{mode}_function{n}_model{m}_center{c}_policy{p}.npz"
             _save_arrays(item,dest/name)
-    progress = [dict(scan_mode=mode, option=n, model=m, center=c, policy=p, **row)
+    progress = [dict(scan_mode=mode, option=n, model=m, center=c, policy=p,
+                     regression_scaling=item["regression_scaling"], **row)
                 for mode,c,p,m,n,item in iter_scans(all_runs) for row in item["progress"]]
     return dict(progress=progress,experiments=all_runs,comparison=comparison,refit_comparison=refit_rows,stage_log=stage_log,mode_checks=checks,
                 plan={mode:list(sources) for mode,sources in plans.items()})
@@ -4317,7 +4503,8 @@ def run_configured(**overrides):
     configuration=dict(scan_mode=SCAN_MODE,option=OPTION,function_modes=FUNCTION_MODES,functions=FUNCTIONS,
         value_type=VALUE_TYPE,shape=GRID_SHAPE,
         scan_order=SCAN_ORDER, order_scope=ORDER_SCOPE, scan_center=SCAN_CENTER, turn_spacing=TURN_SPACING,
-        regression_model=REGRESSION_MODEL,center_mode=CENTER_MODE,threshold_policy=THRESHOLD_POLICY,
+        regression_model=REGRESSION_MODEL,regression_scaling=REGRESSION_SCALING,
+        center_mode=CENTER_MODE,threshold_policy=THRESHOLD_POLICY,
         x_range=X_RANGE,y_range=Y_RANGE,base_stride=INITIAL_STRIDE,var_threshold=VAR_THRESHOLD,
         phase_correction=PHASE_CORRECTION,rbf_configs=RBF_MEMBERS,dynamic_rate=DYNAMIC_RATE,
         target_ratio=TARGET_RATIO,threshold_cost=THRESHOLD_COST,roughness_guard=ROUGHNESS_GUARD,
@@ -4375,10 +4562,11 @@ def benchmark_summary(rows):
     return summary
 
 
-def joint_benchmark_pair(n, mode):
+def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, regression_scaling=None):
     """Repeat the accelerated scan with both regressors, omitting unused raw ensemble maps."""
     _check_benchmark_id(n)
-    grid = ScanGrid(k20_shape(n,mode),(0,1),(0,1))
+    grid = input_grid(n, mode, x_range=x_range, y_range=y_range, f_prior=f_prior,
+                      regression_scaling=regression_scaling)
     read,_ = make_reader(grid,n,mode,settings=antenna_settings())
     result, stages = [], []
     for model in BENCHMARK_MODELS:
@@ -4392,17 +4580,18 @@ def joint_benchmark_pair(n, mode):
         spec = scan["grid_k10"]
         if not spec:
             raise ValueError(f"No k=10 estimate for simulation {n}, {mode}, model {model}")
-        target = ScanGrid((spec["ny"],spec["nx"]),(0,1),(0,1),prediction_only=True)
+        target = grid.output_grid((spec["ny"],spec["nx"]))
         # Evaluate truth only after this scan finishes. Share the full reference across models.
         if model==1:
             truth = _fill_reference(scan,read)
-            freq = estimate_ground_truth_f_max(truth,1,1)
+            freq = estimate_ground_truth_f_max(truth,*grid.lengths)
         scan.update(has_ground_truth=True,ground_truth=truth,f_max_truth=freq,
                     f_max_relative_error_pct=100*abs(scan["f_max"]/freq-1),
                     prediction_grid_k10=target)
         scan["ground_truth_k10"] = _reference_k10(scan,target,read)[0]
         _audit_scan(scan)
-        key = dict(option=n, model=MODEL_NAMES[model], value_type=mode,
+        key = dict(option=n, model=MODEL_NAMES[model], value_type=mode,regression_scaling=grid.regression_scaling,
+                   x0=grid.x[0],x1=grid.x[-1],y0=grid.y[0],y1=grid.y[-1],dx=grid.dx,dy=grid.dy,
                    early_local=scan["early_local"], adaptive_order=scan["adaptive_order"],
                    cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"])
         row = dict(**key,ny=grid.ny,nx=grid.nx,k10_ny=target.ny,k10_nx=target.nx,
@@ -4413,6 +4602,7 @@ def joint_benchmark_pair(n, mode):
         result.append(row)
         for h in scan["history"]:
             stages.append(dict(**key,stage=h["stage"],method=h["method"],measured=h["cum_measured"],
+                               working_ny=h["working_shape"][0],working_nx=h["working_shape"][1],
                                new=h["new_measured"],checked=h["checked"],transfer_degree=h.get("transfer_degree"),
                                transfer_n=h.get("transfer_n",0),
                                f_max=h["stage_fmax"],change=h["frequency_change"],check=h["check_nrmse"],
@@ -4422,18 +4612,21 @@ def joint_benchmark_pair(n, mode):
     return result,stages
 
 
-def noise_benchmark(number, trials=5, seed_base=202600, model=2):
+def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None, y_range=None, f_prior=None,
+                    regression_scaling=None):
     """Simulate independent 40 dB readings. Clean targets never enter acquisition."""
     if number not in range(6,13):
         raise ValueError("The noise suite covers electric fields 6 through 12.")
-    grid = ScanGrid(k20_shape(number,"complex"),(0,1),(0,1))
+    grid = input_grid(number, "complex", x_range=x_range, y_range=y_range, f_prior=f_prior,
+                      regression_scaling=regression_scaling)
     read,_ = make_reader(grid,number,"complex",settings=antenna_settings())
     clean = read(*np.meshgrid(grid.x,grid.y))
     scale = np.sqrt(np.mean(abs(clean)**2))
-    reference_f = estimate_ground_truth_f_max(clean,1,1)
-    target = uniform_grid_stats(reference_f,0,1,1,k=10)
+    reference_f = estimate_ground_truth_f_max(clean,*grid.lengths)
+    target = uniform_grid_stats(reference_f,0,*grid.lengths,k=10)
     shape = target["ny"],target["nx"]
-    truth = read(*np.meshgrid(*[np.linspace(0,1,n) for n in shape[::-1]]))
+    output = grid.output_grid(shape)
+    truth = read(*np.meshgrid(output.x,output.y))
     rows = []
     for trial in range(1,trials+1):
         seed = seed_base+10*number+trial
@@ -4450,6 +4643,7 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2):
         error = 100*_relative_error(pred,truth)
         last = scan["history"][-1]
         rows.append(dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
+                         regression_scaling=grid.regression_scaling,
                          error=error,amp=_rmse(abs(pred),abs(truth)),
                          phase=np.sqrt(np.mean(np.angle(pred[valid]*truth[valid].conj())**2)),
                          early_local=scan["early_local"],adaptive_order=scan["adaptive_order"],
@@ -4461,16 +4655,18 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2):
     return rows
 
 
-def benchmark_case(number, model, mode, shape="k20"):
+def benchmark_case(number, model, mode, shape="k20", *, x_range=None, y_range=None, f_prior=None,
+                   regression_scaling=None):
     """Compare built-in simulations only. Re-evaluate the legacy fit on the controlled k=10 grid."""
     _check_benchmark_id(number)
-    if isinstance(shape,str) and shape=="k20":
-        shape = k20_shape(number,mode)
+    grid = input_grid(number, mode, shape, x_range=x_range, y_range=y_range, f_prior=f_prior,
+                      regression_scaling=regression_scaling)
+    shape = grid.shape
 
     def execute(control):
         with redirect_stdout(StringIO()):
-            return run_selected(1,number,mode,shape,x_range=(0,1),y_range=(0,1),
-                settings=antenna_settings(),regression_model=model,
+            return run_selected(1,number,mode,shape,x_range=grid.x_range,y_range=grid.y_range,
+                settings=antenna_settings(),regression_model=model,regression_scaling=grid.regression_scaling,
                 center_check=True,center_mode=2,threshold_policy=2,phase_correction=4,
                 var_threshold="auto",rbf_pilot_tuning=True,fmax_mode=2,fmax_refit=2,
                 budget_control=control)[number]
@@ -4490,6 +4686,7 @@ def benchmark_case(number, model, mode, shape="k20"):
         rate = item["avoidance_ratio"]
         return None if rate is None else 100*rate
     return dict(option=number,model=MODEL_NAMES[model],mode=mode,ny=shape[0],nx=shape[1],
+                regression_scaling=grid.regression_scaling,
                 baseline_measured=baseline["n_measured"],baseline_avoidance_pct=percent(baseline),
                 baseline_truth_avoidance_pct=baseline["audit"]["truth_avoidance_pct"],
                 measured=current["n_measured"],extra_probes=current["n_fmax_extra"],
@@ -4504,7 +4701,8 @@ def benchmark_case(number, model, mode, shape="k20"):
 
 
 def benchmark_all(shape="k20", path="benchmark_k20_run.csv", numbers=BENCHMARK_IDS,
-                  models=BENCHMARK_MODELS, modes=BENCHMARK_MODES):
+                  models=BENCHMARK_MODELS, modes=BENCHMARK_MODES, *, x_range=None, y_range=None, f_prior=None,
+                  regression_scaling=None):
     """Save progress after each case. Never call registered instruments or user functions."""
     numbers = tuple(numbers)
     for n in numbers:
@@ -4513,7 +4711,8 @@ def benchmark_all(shape="k20", path="benchmark_k20_run.csv", numbers=BENCHMARK_I
     for n in numbers:
         for model in models:
             for mode in modes:
-                rows.append(benchmark_case(n,model,mode,shape))
+                rows.append(benchmark_case(n,model,mode,shape,x_range=x_range,y_range=y_range,f_prior=f_prior,
+                                           regression_scaling=regression_scaling))
                 if path:
                     Path(path).parent.mkdir(exist_ok=True,parents=True)
                     save_comparison(rows,path)
@@ -4539,7 +4738,7 @@ def draw_component(ax, data, name, *, normalized=False, grid=None, limits=None):
             style.update(vmin=limits[0], vmax=limits[1])
         elif normalized:
             style.update(vmin=0.0, vmax=1.0)
-    grid = grid or ScanGrid(data.shape)
+    grid = grid or ScanGrid(data.shape, X_RANGE, Y_RANGE, prediction_only=True)
     return grid.imshow(ax, data, **style)
 
 
@@ -4582,7 +4781,7 @@ def plot_measured_points(measured_mask, stage_history):
 
 def draw_measured_points(ax, coords, stages, grid, *, complete=True):
     """Show measured points on the final grid, with both rates once acquisition is complete."""
-    grid = grid if isinstance(grid, ScanGrid) else ScanGrid(grid)
+    grid = grid if isinstance(grid, ScanGrid) else ScanGrid(grid, X_RANGE, Y_RANGE)
     xy = grid.xy(coords)
     detail = _measurement_detail(len(coords), grid, complete=complete)
     ax.set_title(f"Measured points\n{detail}", fontsize=11, pad=10)
@@ -4704,24 +4903,29 @@ def plot_accelerated(scan):
     view = [np.abs(a) for a in fields] if np.iscomplexobj(fields[0]) else fields
     label = "Amplitude" if np.iscomplexobj(fields[0]) else "Value"
     known = scan["has_ground_truth"]
-    fig,axes = plt.subplots(2 if known else 1,2,figsize=(10,9 if known else 5),
+    row_height = 1.1 + 3.7 / scan["grid"].display_ratio
+    fig,axes = plt.subplots(2 if known else 1,2,figsize=(10,row_height*(2 if known else 1)),
                             squeeze=False,constrained_layout=True)
+    axis_unit = " (m)" if scan.get("antenna") else ""
     limits = _shared_limits(label,*view)
     if known:
         errors = [np.abs(a-scan[key]) for a,key in zip(fields,("ground_truth","ground_truth_k10"))]
         high = max(float(np.max(a)) for a in errors)
     for i,(g,name,key) in enumerate(((scan["grid"],"Input","nrmse_final"),(target,"k=10","nrmse_k10"))):
         im = draw_component(axes[0,i],view[i],label,grid=g,limits=limits)
-        axes[0,i].set_title(f"{name}   {g.ny} × {g.nx}")
+        axes[0,i].set_title(f"{name}   {g.nx} × {g.ny}")
         g.set_axes(axes[0,i],5)
+        axes[0,i].set(xlabel="x"+axis_unit,ylabel="y"+axis_unit)
         if known:
             err = g.imshow(axes[1,i],errors[i],cmap="magma",vmin=0,vmax=high or 1.)
             g.set_axes(axes[1,i],5)
+            axes[1,i].set(xlabel="x"+axis_unit,ylabel="y"+axis_unit)
             score = scan["audit"][key]
             axes[1,i].set_title(f"NRMSE   {score:.4%}" if score is not None else "NRMSE unavailable")
-    fig.colorbar(im,ax=axes[0],label=label,shrink=.85)
+    field_unit = " (V/m)" if scan.get("antenna") else ""
+    fig.colorbar(im,ax=axes[0],label=label+field_unit,shrink=.85)
     if known:
-        fig.colorbar(err,ax=axes[1],label="Absolute error",shrink=.85)
+        fig.colorbar(err,ax=axes[1],label="Absolute error"+field_unit,shrink=.85)
     fig.suptitle(f"Accelerated prediction   ·   {scan['audit']['interpolation']}   ·   "
                  f"{scan['n_measured']:,} readings   ·   {scan['avoidance_ratio']:.2%} avoided at k=10")
     return fig
@@ -4828,8 +5032,8 @@ def plot_k10_comparison(scan, component):
                 draw_component(ax, data, component, limits=limits, grid=grid)
             else:
                 grid.imshow(ax, data, cmap="inferno", vmin=0, vmax=upper if upper > 0 else 1.)
-            # Keep each grid's native pixel centers and spacing while aligning the endpoints.
-            ax.set(xlim=source.x_range, ylim=source.y_range[::-1], aspect="auto")
+            # Align the endpoints and leave space for the row and column labels.
+            ax.set(xlim=source.x_range, ylim=source.y_range[::-1], aspect="equal", xlabel="", ylabel="")
             ax.spines[:].set_linewidth(0.6)
             ax.tick_params(labelsize=9, labelleft=(j == 0))
             if i == 1:
@@ -5053,13 +5257,13 @@ def plot_stage_progression(ground_truth, stage_history):
                 f"Stage {h['stage']} · stride {h['stride']} · +{len(pts):,} pts\n"
                 f"{pct:.1f}% of input grid · {score}", fontsize=9.5,
             )
-            ax.axis("off")
+            ax.tick_params(labelsize=8)
         for unused in list(axes.flat)[len(stage_history):-1]:
             unused.axis("off")
         ax_gt = axes.flat[-1]
         im = draw_component(ax_gt, reference, name, limits=limits, grid=grid)
         ax_gt.set_title("Ground truth")
-        ax_gt.axis("off")
+        ax_gt.tick_params(labelsize=8)
         bar = fig.colorbar(im, ax=axes, shrink=0.85, pad=0.01, label=label)
         if name == "Phase":
             label_phase_scale(bar)
@@ -5076,11 +5280,16 @@ def main():
     parser.add_argument("--scan-center",nargs=2,type=float,metavar=("X","Y"),default=SCAN_CENTER)
     parser.add_argument("--turn-spacing",type=float,default=TURN_SPACING)
     parser.add_argument("--route-stage",type=int,choices=range(1,8),default=ROUTE_STAGE)
+    parser.add_argument("--regression-scaling", choices=("minmax","standard","isotropic"),
+                        default=REGRESSION_SCALING, help="Coordinate scaling shared by Multi-KNN and Multi-RBF")
     parser.add_argument("--model",type=int,choices=(0,1,2),default=REGRESSION_MODEL,help="0 both, 1 Multi-KNN, 2 Multi-RBF")
     parser.add_argument("--option",nargs="+",default=OPTION,help="all for all sources, 0 for built-in functions 1-5, or one or more function IDs")
     parser.add_argument("--function-modes",nargs="+",metavar="N=M",help="Override modes per function, e.g. 1=1 2=2 3=0")
     parser.add_argument("--value-type",choices=("real","complex"),default=VALUE_TYPE)
     parser.add_argument("--shape",nargs=2,type=int,metavar=("NY","NX"),default=None)
+    parser.add_argument("--x-range", nargs=2, type=float, metavar=("X0","X1"), default=X_RANGE)
+    parser.add_argument("--y-range", nargs=2, type=float, metavar=("Y0","Y1"), default=Y_RANGE)
+    parser.add_argument("--f-prior", type=float, default=F_PRIOR, help="Prior frequency in cycles per unit for the k20 grid")
     parser.add_argument("--center-mode",type=int,choices=(0,1,2),default=CENTER_MODE)
     parser.add_argument("--threshold-policy",type=int,choices=(0,1,2),default=THRESHOLD_POLICY)
     parser.add_argument("--fmax-refit",type=int,choices=(0,1,2),default=FMAX_REFIT)
@@ -5112,7 +5321,9 @@ def main():
                 modes[n] = mode
     except ValueError:
         parser.error("Check function IDs and modes. Example --option 1 2 3 --function-modes 1=1 2=2 3=0")
-    report=run_configured(budget_control=args.budget_control,fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
+    report=run_configured(x_range=args.x_range,y_range=args.y_range,f_prior=args.f_prior,
+           regression_scaling=args.regression_scaling,
+           budget_control=args.budget_control,fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
            refit_csv_path=(REFIT_CSV_PATH or args.output/"refit_comparison.csv") if args.compare_refit else None,
            fmax_mode=args.fmax_mode,fmax_budget=args.fmax_budget,
            energy_fraction=args.energy_fraction,scan_mode=args.scan_mode,function_modes=modes,regression_model=args.model,option=option,
@@ -5125,6 +5336,7 @@ def main():
     for _,_,_,_,n,item in iter_scans(report["experiments"]):
         known = item["has_ground_truth"]
         print(f"\n{SCAN_MODES[item['scan_mode']]} · {n} · {item['model_name']} · {item['center_name']} · {item['policy_name']}")
+        print("Regression scaling", item["regression_scaling"], "| x", item["x_range"], "| y", item["y_range"])
         print("Step     Measured        f_max" + ("       NRMSE" if known else ""))
         for row in item["progress"]:
             frequency = "—" if row["f_max"] is None else f"{row['f_max']:.6g}"

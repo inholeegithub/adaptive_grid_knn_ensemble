@@ -29,7 +29,7 @@ def check_threads():
 
 
 def case_rows(number, mode, rounds, *, original_policy=False):
-    grid = scan.ScanGrid(scan.k20_shape(number, mode), (0, 1), (0, 1))
+    grid = scan.input_grid(number, mode)
     read, _ = scan.make_reader(grid, number, mode, settings=scan.antenna_settings())
     truth, targets = None, {}
     orders = list(permutations(BACKENDS))
@@ -43,7 +43,7 @@ def case_rows(number, mode, rounds, *, original_policy=False):
                 if truth is None:
                     truth = scan._fill_reference(run, read, independent=True)
                 if target.shape not in targets:
-                    out = scan.ScanGrid(target.shape, (0, 1), (0, 1), prediction_only=True)
+                    out = grid.output_grid(target.shape)
                     ref = dict(grid=grid, mask=run["mask"], ground_truth=truth)
                     targets[target.shape] = scan._reference_k10(ref, out, read)[0]
                 if trial == 0:
@@ -66,7 +66,8 @@ def case_rows(number, mode, rounds, *, original_policy=False):
                            input_nrmse_pct=nrmse_pct(run["accelerated_final"], truth),
                            target_nrmse_pct=nrmse_pct(target, targets[target.shape]),
                            prediction_pct=100*check if check is not None else None,
-                           input_side=grid.nx, output_side=target.shape[1], measurements=run["n_measured"],
+                           input_side=grid.nx, output_side=target.shape[1],
+                           input_ny=grid.ny, input_nx=grid.nx, output_ny=target.shape[0], output_nx=target.shape[1], measurements=run["n_measured"],
                            last_stage=len(history), stop=run["stop_reason"], final_method=run["joint_method"],
                            f_max=run["f_max"], same_route=same_route, same_grid=shape == target.shape,
                            same_frequencies=freq == frequencies, same_methods=fitted == methods,
@@ -97,7 +98,7 @@ def summarize(source, destination):
     summaries = []
     for key, runs in groups.items():
         result = dict(zip(keys, key), runs=len(runs))
-        for name in ("input_side", "output_side", "measurements", "last_stage", "final_method", "stop", "f_max"):
+        for name in ("input_side", "output_side", "input_ny", "input_nx", "output_ny", "output_nx", "measurements", "last_stage", "final_method", "stop", "f_max"):
             result[name] = " | ".join(dict.fromkeys(r[name] for r in runs))
         for name in ("same_route", "same_grid", "same_frequencies", "same_methods"):
             result[name] = all(r[name] == "True" for r in runs)

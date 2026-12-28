@@ -13,7 +13,7 @@ from benchmark_case5_splines import add_policy_option, nrmse_pct, run_once
 
 
 def case_pairs(number, mode, rounds, *, original_policy=False):
-    grid = scan.ScanGrid(scan.k20_shape(number, mode), (0, 1), (0, 1))
+    grid = scan.input_grid(number, mode)
     read, _ = scan.make_reader(grid, number, mode, settings=scan.antenna_settings())
     truth = None
     targets = {}
@@ -22,7 +22,7 @@ def case_pairs(number, mode, rounds, *, original_policy=False):
             order = (False, True) if trial % 2 else (True, False)
             row = dict(case=number, mode=mode, model=scan.MODEL_NAMES[model], round=trial,
                        first="reuse" if order[0] else "original", openblas_threads=1,
-                       input_side=grid.nx)
+                       input_side=grid.nx, input_ny=grid.ny, input_nx=grid.nx)
             pair = {}
             for reuse in order:
                 run, target, elapsed, cubic, _ = run_once(grid, read, "hybrid", mode=mode,
@@ -32,7 +32,7 @@ def case_pairs(number, mode, rounds, *, original_policy=False):
                 if truth is None:
                     truth = scan._fill_reference(run, read, independent=True)
                 if target.shape not in targets:
-                    out = scan.ScanGrid(target.shape, (0, 1), (0, 1), prediction_only=True)
+                    out = grid.output_grid(target.shape)
                     ref = dict(grid=grid, mask=run["mask"], ground_truth=truth)
                     targets[target.shape] = scan._reference_k10(ref, out, read)[0]
                 if trial == 0:
@@ -52,6 +52,7 @@ def case_pairs(number, mode, rounds, *, original_policy=False):
                               prediction_pct=100 * check if check is not None else None,
                               measurements=run["n_measured"], last_stage=len(hist),
                               stop=run["stop_reason"], output_side=target.shape[1],
+                              output_ny=target.shape[0], output_nx=target.shape[1],
                               f_max=run["f_max"], final_method=run["joint_method"])
                 if not all(np.isfinite(v) for v in values.values() if isinstance(v, (float, np.floating))):
                     raise ValueError("Nonfinite result")
@@ -84,7 +85,8 @@ def summarize(rows):
     for row in rows:
         groups[tuple(row.get(key) for key in keys)].append(row)
     for key, runs in groups.items():
-        out = dict(zip(keys, key), pairs=len(runs), input_side=runs[0]["input_side"])
+        out = dict(zip(keys, key), pairs=len(runs), input_side=runs[0]["input_side"],
+                   input_ny=runs[0]["input_ny"], input_nx=runs[0]["input_nx"])
         for policy in ("original", "reuse"):
             for metric in ("scan_ms", "freq_ms", "cubic_ms", "input_nrmse_pct", "target_nrmse_pct",
                            "prediction_pct"):
@@ -93,7 +95,7 @@ def summarize(rows):
                 out[name] = np.median(vals) if vals else None
                 if metric == "scan_ms":
                     out[name+"_q1"], out[name+"_q3"] = np.percentile(vals, [25, 75])
-            for key in ("measurements", "last_stage", "stop", "output_side", "final_method"):
+            for key in ("measurements", "last_stage", "stop", "output_side", "output_ny", "output_nx", "final_method"):
                 name = policy + "_" + key
                 out[name] = " | ".join(dict.fromkeys(str(r[name]) for r in runs))
         out["saved_ms"] = out["original_scan_ms"] - out["reuse_scan_ms"]

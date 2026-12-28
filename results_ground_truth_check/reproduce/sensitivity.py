@@ -4,7 +4,7 @@ def trace(folder):
     with np.load(folder/'case_04/real_Multi-RBF.npz',allow_pickle=False) as z:
         values=dict(zip(map(tuple,z['coords']),z['measured_values']))
         saved=z['accelerated_k10']
-    grid=s.ScanGrid(s.k20_shape(4,'real'),(0,1),(0,1))
+        grid=s.ScanGrid(z['mask'].shape, z['x'][[0,-1]], z['y'][[0,-1]])
     calls=[]
     inverses=[]
     original=np.linalg.pinv

@@ -12,6 +12,8 @@ def replay(root, source, dest):
     f=source.with_suffix('.npz')
     with np.load(f,allow_pickle=False) as arrays:
         data=dict(zip(map(tuple,arrays['coords_xy']),arrays['measured_values']))
+        shape=arrays['mask'].shape
+        xr,yr=arrays['x'][[0,-1]],arrays['y'][[0,-1]]
     assert len(data)==q['measurements']
     sent=[]
     def sensor(x,y):
@@ -25,7 +27,8 @@ def replay(root, source, dest):
         with contextlib.ExitStack() as stack:
             for k in ('make_reader','_fill_reference','_score_scan','_reference_k10','estimate_ground_truth_f_max'):
                 stack.enter_context(patch.object(s,k,forbid))
-            report=s.run_configured(option=n,scan_mode=2,shape='k20',value_type=q['field'],regression_model=m,
+            report=s.run_configured(option=n,scan_mode=2,shape=shape,x_range=xr,y_range=yr,
+                value_type=q['field'],regression_model=m,regression_scaling=q.get('regression_scaling','minmax'),
                 function_modes={},functions={n:dict(name=q['case_name'],measure=sensor)},compare_refit=False,verbose=False)
         [(mode,c,p,model,case,r)]=s.iter_scans(report['experiments'])
         require_paper_policy(r)
