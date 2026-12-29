@@ -1,0 +1,64 @@
+{
+  "configurations": 708,
+  "passed_output": 412,
+  "passed_all": 407,
+  "passed_strict_converged": 404,
+  "complete_thresholds": 38,
+  "thresholds_including_case2c_probes": 92,
+  "chosen": {
+    "baseline": [
+      0.9,
+      0.45,
+      0.15,
+      30.0
+    ],
+    "selected": [
+      1.17,
+      0.0875,
+      0.17,
+      30.0
+    ],
+    "unseen": [
+      1.16,
+      0.0875,
+      0.17,
+      30.0
+    ],
+    "margin": [
+      1.17,
+      0.085,
+      0.1825,
+      30.0
+    ],
+    "robust": [
+      1.15,
+      0.085,
+      0.19,
+      30.0
+    ],
+    "same_band": [
+      1.17,
+      0.135,
+      0.32,
+      30.0
+    ]
+  },
+  "max_abs_differences_pp": {
+    "baseline": 0.0,
+    "selected": 1.2618663122700488e-08,
+    "unseen": 1.2618663247690788e-08,
+    "margin": 1.2618663122700488e-08,
+    "robust": 5.0561384225267236e-08,
+    "same_band": 5.423116782206742e-09,
+    "baseline_order0": 5.1877798064314806e-08,
+    "selected_order0": 5.0051364199055204e-08
+  },
+  "raw_runs": {
+    "pilot": 160,
+    "axes": 590,
+    "joint": 1278,
+    "fine": 1302,
+    "detail": 876,
+    "neighbours": 226
+  }
+}

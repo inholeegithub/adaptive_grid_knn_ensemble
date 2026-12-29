@@ -1,0 +1,56 @@
+{
+  "python": "3.12.7 | packaged by Anaconda, Inc. | (main, Oct  4 2024, 08:22:19) [Clang 14.0.6 ]",
+  "platform": "macOS-15.5-arm64-arm-64bit",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1",
+  "blas": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libopenblas",
+      "filepath": "/opt/anaconda3/lib/python3.12/site-packages/numpy/.dylibs/libopenblas64_.0.dylib",
+      "version": "0.3.23.dev",
+      "threading_layer": "pthreads",
+      "architecture": "armv8"
+    },
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libopenblas",
+      "filepath": "/opt/anaconda3/lib/libopenblasp-r0.3.21.dylib",
+      "version": "0.3.21",
+      "threading_layer": "pthreads",
+      "architecture": "armv8"
+    }
+  ],
+  "scan_sha256": "4ba235e5ed5a43c9432995262abf18fefc52e341c68043df01714f6eb8e43a3b",
+  "default": [
+    0.9,
+    0.45,
+    0.15,
+    30
+  ],
+  "grid": "k20",
+  "ranges": [
+    [
+      0.0,
+      1.0
+    ],
+    [
+      0.0,
+      1.0
+    ]
+  ],
+  "order": 1,
+  "scaling": "isotropic",
+  "early_local": true,
+  "adaptive_order": false,
+  "cubic": "hybrid",
+  "reuse": true,
+  "model_names": [
+    "Multi-KNN",
+    "Multi-RBF"
+  ]
+}
