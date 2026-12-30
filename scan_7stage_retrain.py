@@ -99,7 +99,7 @@ PREDICT_K10 = True           # Predict on the k=10 grid and compute its RMSE whe
 SHOW_PLOTS = True            # Plot measured points, thresholds, predictions and validation results for both grids.
 PLOT_OPTIONS = None          # None for all selected functions or [8] for function 8 only
 SHOW_ERROR_VS_SIGMA = True   # Compare absolute error with ensemble spread at unmeasured final-grid points in validation mode.
-DETAIL_ANALYSIS = False       # Also plot stage-by-stage reconstructions and reconstruction errors.
+DETAIL_ANALYSIS = False       # True computes and reports image changes. SHOW_PLOTS controls figure output.
 CSV_PATH = None              # Example path "scan_comparison.csv"
 STAGE_CSV_PATH = None        # Example path "scan_stages.csv"
 DATA_DIR = None              # Save measurements and predictions per configuration as .npz files, e.g. in "scan_data".
@@ -2046,6 +2046,57 @@ def _relative_error(pred, truth):
     return float(np.linalg.norm((pred-truth).ravel()) / norm) if norm else None
 
 
+STAGE_CHANGE_LABELS = {
+    "delta_s_pct": "Field Δₛ (%)",
+    "delta_amplitude_pct": "Amplitude Δ (%)",
+    "delta_phase_mrad": "Phase RMS (mrad)",
+}
+
+
+def stage_change_columns(mode):
+    """Only the signed field is relevant for a real-valued scan."""
+    return [(key, label) for key, label in STAGE_CHANGE_LABELS.items()
+            if mode == "complex" or key == "delta_s_pct"]
+
+
+def stage_image_change(previous, current):
+    """Compare consecutive stage images on the fixed input grid, without a reference."""
+    change = dict.fromkeys(STAGE_CHANGE_LABELS)
+    if previous is None:
+        return change
+    if previous.shape != current.shape:
+        raise ValueError("Stage images must share the same input grid.")
+    relative = _relative_error(current, previous)
+    if relative is None:
+        return change
+    change["delta_s_pct"] = 100 * relative
+    if np.iscomplexobj(current) or np.iscomplexobj(previous):
+        before, after = np.abs(previous), np.abs(current)
+        change["delta_amplitude_pct"] = 100 * _relative_error(after, before)
+        valid = (before > 0) & (after > 0)
+        if valid.any():
+            phase = np.angle(current * np.conj(previous))
+            change["delta_phase_mrad"] = 1000 * float(np.sqrt(np.mean(phase**2, where=valid)))
+    return change
+
+
+def _resolve_detail_analysis(value):
+    value = DETAIL_ANALYSIS if value is None else value
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError("detail_analysis must be True or False.")
+    return bool(value)
+
+
+def _record_stage(history, record, timing, detail_analysis):
+    """Only detailed scans compare images. The controller never reads these diagnostics."""
+    if detail_analysis:
+        start = perf_counter()
+        previous = history[-1]["mu_map"] if history else None
+        record.update(stage_image_change(previous, record["mu_map"]))
+        timing["image_change"] = timing.get("image_change", 0.) + (perf_counter() - start)
+    history.append(record)
+
+
 def _scan_limit(grid, frequency):
     if not frequency:
         return min(grid.nx*grid.ny, INITIAL_LIMIT + 32)
@@ -2237,8 +2288,9 @@ def _local_transfer(axes, fine, values, degree, noisy, cubic_backend):
 
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                   order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None,
-                  early_local=None, adaptive_order=None):
+                  early_local=None, adaptive_order=None, detail_analysis=None):
     """Adaptive acquisition using only the grid, measured values and selected ensemble."""
+    detail_analysis = _resolve_detail_analysis(detail_analysis)
     if cubic_backend is None:
         cubic_backend = JOINT_CUBIC
     early_local = JOINT_EARLY_LOCAL if early_local is None else early_local
@@ -2355,7 +2407,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  **feedback)
         if transfer is not None:
             h.update(transfer)
-        history.append(h)
+        _record_stage(history, h, times, detail_analysis)
         if on_stage:
             on_stage(h)
         return stable and err is not None and err<=JOINT_ERROR
@@ -2713,8 +2765,9 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
                         rbf_configs=None, center_check=False, threshold_cost=2., roughness_guard=3.,
                         threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                         center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
-                        scan_order=0, order_scope="all", scan_center=None, turn_spacing=None):
+                        scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, detail_analysis=None):
     """Run up to seven stages for validation or measurement only. The acquire callback returns values only at requested coordinates."""
+    detail_analysis = _resolve_detail_analysis(detail_analysis)
     grid = shape if isinstance(shape, ScanGrid) else ScanGrid(shape, X_RANGE, Y_RANGE)
     shape = grid.shape
     H, W = shape
@@ -2957,7 +3010,7 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
             f,last_error,stable = _budget_checkpoint(result,record,probe_reserve,f,last_error,stable)
             room = max(0,result["budget"]-result["reserved"]-len(measured_coords))
         clock["budget"] = clock.get("budget",0.) + perf_counter()-tick
-        history.append(record)
+        _record_stage(history, record, clock, detail_analysis)
         if on_stage is not None:
             on_stage(record)
         if controlled and (not room or (EARLY_STOPPING and stable >= PATIENCE and stage >= 3)):
@@ -3433,20 +3486,34 @@ def format_measurement_stats(stats):
             lines.append(f"k={k_ref} grid RMSE unavailable  |  {stats['k10_note']}")
     return "\n".join(lines)
 
+def _has_stage_changes(scan):
+    """Use the diagnostics actually recorded, even if the configuration has since changed."""
+    rows = scan.get("history") or scan.get("progress")
+    return bool(rows) and "delta_s_pct" in rows[0]
+
+
+def _stage_change_fields(record):
+    if "delta_s_pct" not in record:
+        return {}
+    return {key: record[key] for key in STAGE_CHANGE_LABELS}
+
+
 def stage_metrics(scan, snapshots):
     """Score frozen reconstructions only after acquisition, on one fixed input grid."""
     rows = []
     for stage, count, frequency, field in snapshots:
         row = dict(step=f"S{stage}", measured=count, f_max=frequency)
+        h = scan["history"][stage-1]
+        row.update(_stage_change_fields(h))
         if "joint_surface" in scan:
-            h = scan["history"][stage-1]
-            row.update(method=h["method"],frequency_change=h["frequency_change"])
-            if scan["has_ground_truth"]:
-                row["check_error"] = h["check_nrmse"]
+            row.update(method=h["method"], frequency_change=h["frequency_change"],
+                       check_error=h["check_nrmse"])
         if scan["has_ground_truth"]:
             row["nrmse"] = _relative_error(field, scan["ground_truth"])
         rows.append(row)
     final = dict(step="Final", measured=scan["n_measured"], f_max=scan["f_max"])
+    if _has_stage_changes(scan):
+        final.update(dict.fromkeys(STAGE_CHANGE_LABELS))
     if "joint_surface" in scan:
         final["method"] = scan["joint_method"]
     if scan["has_ground_truth"]:
@@ -3486,6 +3553,50 @@ def plot_stage_metrics(scan):
     axes[-1,0].set_xticks(x, [f"{r['step']}\n{r['measured']:,}" for r in rows])
     axes[-1,0].set_xlabel("Stage / cumulative measurements     ·     Final includes probes and final interpolation")
     fig.suptitle(f"{scan['option']}  {scan['function_name']}   /   {scan['model_name']}   /   {scan['mode']}")
+    return fig
+
+
+def stage_change_rows(scan):
+    """Report consecutive acquisition stages only, before final probes and refitting."""
+    if not _has_stage_changes(scan):
+        return []
+    stages = [row for row in scan["progress"] if row["step"] != "Final"]
+    columns = stage_change_columns(scan["mode"])
+    return [dict(from_stage=prev["step"], to_stage=curr["step"],
+                 new=curr["measured"] - prev["measured"], cumulative=curr["measured"],
+                 **{key: curr[key] for key, _ in columns})
+            for prev, curr in zip(stages, stages[1:])]
+
+
+def plot_stage_changes(scan):
+    """Plot adjacent-stage changes. Final postprocessing is not an acquisition stage."""
+    if not _has_stage_changes(scan):
+        return None
+    rows = [row for row in scan["progress"] if row["step"] != "Final"]
+    columns = stage_change_columns(scan["mode"])
+    fig, axes = plt.subplots(len(columns), 1, sharex=True, squeeze=False,
+                             figsize=(9, 1.3 + 2.1 * len(columns)), constrained_layout=True)
+    x = np.arange(len(rows))
+    for ax, (key, label), color in zip(axes[:, 0], columns, ("#205a9b", "#00796b", "#aa4b12")):
+        y = np.array([row[key] for row in rows], dtype=float)
+        ax.plot(x, y, "o-", color=color, lw=2, clip_on=False, zorder=3)
+        for i, value in enumerate(y):
+            if np.isfinite(value):
+                ax.annotate(f"{value:.4g}", (i, value), xytext=(0, 7), textcoords="offset points",
+                            ha="center", color=color, fontsize=9, zorder=4,
+                            bbox=dict(facecolor="white", edgecolor="none", pad=1.2))
+            else:
+                ax.text(i, .45, "N/A", transform=ax.get_xaxis_transform(), ha="center", color="#667085")
+        ax.set_ylabel(label)
+        ax.margins(y=.28)
+        ax.set_xlim(-.35, len(rows) - .65)
+        ax.set_ylim(bottom=0)
+        ax.grid(axis="y", alpha=.25)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[-1, 0].set_xticks(x, [f"{row['step']}\n{row['measured']:,}" for row in rows])
+    axes[-1, 0].set_xlabel("Stage / cumulative measurements")
+    fig.suptitle(f"Change from the previous stage  ·  Case {scan['option']}  ·  "
+                 f"{scan['model_name']}  ·  {scan['mode']}")
     return fig
 
 
@@ -3912,7 +4023,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                   regression_model, rbf_configs, center_check, threshold_cost, roughness_guard,
                   threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
                   function_name=None, truth_reader=None, budget_control=None, fmax_refit=0, compare_refit=False, fmax_mode=0, fmax_budget=2048,
-                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None):
+                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, detail_analysis=None):
     known = scan_mode == 1
     function_name = function_name or FUNCTION_NAMES[option]
     independent = known and truth_reader is not None
@@ -3934,6 +4045,10 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
               f"  |  Cumulative {h['cum_measured']:6,d}"
               f"  |  T {h['var_threshold']:.5g} → {h['next_threshold']:.5g}")
 
+        if "delta_s_pct" in h and h["stage"] > 1:
+            changes = [f"{label} {h[key]:.5g}" if h[key] is not None else f"{label} —"
+                       for key, label in stage_change_columns(value_type)]
+            print("    Change from previous stage  |  " + "  |  ".join(changes))
         if h.get("transfer_n"):
             scores = h["transfer_nrmse"]
 
@@ -3955,7 +4070,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
              and (1-TARGET_AVOIDANCE)*np.prod(np.ceil((np.array(grid.shape)-1)/2)+1)>=600)
     if joint:
         scan = _joint_sample(grid,value_type,acquire,regression_model,phase_correction,rbf_configs,
-                             energy_fraction,scan_order,order_scope,scan_center,turn_spacing,fmax_budget,report)
+                             energy_fraction,scan_order,order_scope,scan_center,turn_spacing,fmax_budget,report,
+                             detail_analysis=detail_analysis)
         scan["joint_spectrum"] = scan["history"][-1]["mu_map"]
         _joint_detail(scan,regression_model,rbf_configs,known and value_type=="complex",
                       center_mode,threshold_policy,dynamic_rate,target_ratio,fmax_budget)
@@ -3963,7 +4079,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
         scan = run_adaptive_stages(grid, value_type, base_stride, var_threshold, acquire,
                                    scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
                                    budget_control=budget_control, fraction=energy_fraction, probe_reserve=fmax_budget if fmax_mode==2 else 0,
-                                   on_stage=report, return_members=known and value_type == "complex",
+                                   on_stage=report, detail_analysis=detail_analysis,
+                                   return_members=known and value_type == "complex",
                                    phase_correction=phase_correction, regression_model=regression_model,
                                    rbf_configs=rbf_configs, center_check=center_check,
                                    threshold_cost=threshold_cost, roughness_guard=roughness_guard,
@@ -3973,6 +4090,9 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
     snapshots = [(h["stage"], h["cum_measured"], h["stage_fmax" if joint else ("cubic_fmax" if fmax_mode else "linear_fmax")],
                   h["mu_map"] if known else None) for h in scan["history"]]
     if not joint:
+        if _has_stage_changes(scan):
+            last = scan["history"][-1]
+            last["stage_snapshot"] = {key: last[key] for key in ("mu_map", "cum_measured", "new_coords")}
         _update_frequencies(scan, acquire, fmax_mode, fmax_budget, energy_fraction)
     _apply_probe_refit(scan, fmax_refit, compare_refit, known and value_type=="complex")
     if joint:
@@ -4030,7 +4150,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False, _sources=None,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-            fmax_refit=0, _compare_refit=False, budget_control=None):
+                 fmax_refit=0, _compare_refit=False, budget_control=None, detail_analysis=None):
     """Run validation (1) or measurement only (2). Return a mapping from function IDs to results.
 
     Set var_threshold="auto" to calibrate from initial readings, or supply a numeric initial threshold.
@@ -4076,7 +4196,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                          threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
                          fmax_refit=fmax_refit,compare_refit=_compare_refit,budget_control=budget_control,
                          fmax_mode=fmax_mode, fmax_budget=fmax_budget,
-                         function_name=_sources[n][2], truth_reader=_sources[n][3],
+                         function_name=_sources[n][2], truth_reader=_sources[n][3], detail_analysis=detail_analysis,
                          scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing)
         for n in options
     }
@@ -4120,7 +4240,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-            fmax_refit=0,budget_control=None):
+               fmax_refit=0,budget_control=None,detail_analysis=None):
     """Return runs[model ID][function ID]. Select both models (0), KNN (1) or RBF (2)."""
     choice = check_regressor(regression_model, allow_both=True)
     models = (1,2) if choice==0 else (choice,)
@@ -4134,7 +4254,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
     runs = {}
     for model in models:
         runs[model] = run_selected(scan_mode, numbers, value_type, grid.shape,
-            scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
+            detail_analysis=detail_analysis, scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
             x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,regression_scaling=grid.regression_scaling,
             budget_control=budget_control,fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
             var_threshold=var_threshold,energy_fraction=energy_fraction,settings=settings,
@@ -4243,6 +4363,7 @@ def stage_rows(cases):
                     for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun",
                                 "transfer_degree", "transfer_n", "checked"):
                         record[key] = h.get(key)
+                    record.update(_stage_change_fields(h))
                     for degree in (3, 5):
                         record[f"transfer_{degree}_nrmse"] = h.get("transfer_nrmse", {}).get(degree)
                     out.append(record)
@@ -4307,6 +4428,8 @@ def comparison_rows(runs):
                        own_avoidance_pct=100*s["avoidance_ratio"] if own else None,
                        final_nx=s["grid"].nx, final_ny=s["grid"].ny,
                        final_avoidance_pct=100*s["final_grid"]["avoidance_ratio"])
+            if "image_change" in t:
+                row["image_change_s"] = t["image_change"]
             for label, scores, rmse in [("common",com["scores"],com["rmse"]),
                                         ("own",s.get("ensemble_rmse_k10"),s.get("rmse_k10")),
                                         ("final",s.get("ensemble_rmse"),s.get("rmse_final_grid"))]:
@@ -4381,6 +4504,9 @@ def _save_arrays(item, path):
         arrays["ground_truth"]=item["ground_truth"]
         if item.get("ground_truth_k10") is not None:
             arrays["ground_truth_k10"]=item["ground_truth_k10"]
+    if _has_stage_changes(item):
+        for key, _ in stage_change_columns(item["mode"]):
+            arrays[key] = np.array([h[key] for h in item["history"]], dtype=float)
     np.savez_compressed(path,**arrays)
 
 
@@ -4394,9 +4520,10 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             function_modes=None, functions=None,
             scan_order=0, order_scope="all", scan_center=None, turn_spacing=None,
             verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=None, fmax_budget=2048,
-            fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None):
+            fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None, detail_analysis=None):
     """Run both modes where possible (0), validation (1) or measurement only (2).
 
+    Set detail_analysis=True to compute image changes, or leave it unset to follow DETAIL_ANALYSIS.
     Override the mode per function with function_modes={1:1, 2:2, 3:0}.
     functions={101: formula, 102: {"measure": sensor}, 103: {"measure": obs, "truth": ref}}
     Find each result in experiments[mode][center][policy][model][function].
@@ -4441,7 +4568,7 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
                     settings=settings,energy_fraction=energy_fraction,_sources=sources,
                     fmax_mode=fmax_mode,fmax_budget=fmax_budget,
                     fmax_refit=fmax_refit,_compare_refit=compare_refit,budget_control=budget_control,
-                    compute_k10=compute_k10)
+                    compute_k10=compute_k10, detail_analysis=detail_analysis)
                 for c,policies in part.items():
                     for p,models in policies.items():
                         target = group.setdefault(c,{}).setdefault(p,{})
@@ -4513,7 +4640,7 @@ def run_configured(**overrides):
         energy_fraction=ENERGY_FRACTION,fmax_mode=FMAX_MODE,fmax_budget=FMAX_BUDGET,
         settings=antenna_settings(),custom_function=CUSTOM_FUNCTION,device_function=DEVICE_FUNCTION,
         compute_k10=PREDICT_K10,verbose=VERBOSE,csv_path=CSV_PATH,stage_csv_path=STAGE_CSV_PATH,
-        data_dir=DATA_DIR)
+        data_dir=DATA_DIR,detail_analysis=DETAIL_ANALYSIS)
     configuration.update(overrides)
     if configuration["custom_function"] is example_function and configuration["value_type"] != VALUE_TYPE:
         configuration["custom_function"] = None
@@ -4562,7 +4689,8 @@ def benchmark_summary(rows):
     return summary
 
 
-def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, regression_scaling=None):
+def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, regression_scaling=None,
+                         detail_analysis=None):
     """Repeat the accelerated scan with both regressors, omitting unused raw ensemble maps."""
     _check_benchmark_id(n)
     grid = input_grid(n, mode, x_range=x_range, y_range=y_range, f_prior=f_prior,
@@ -4573,7 +4701,7 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
         def acquire(stage,rc):
             return read(*grid.xy(rc).T)
         scan = _joint_sample(grid,mode,acquire,model,4,RBF_MEMBERS,.99,
-                               0,"all",None,None,2048)
+                             0,"all",None,None,2048,detail_analysis=detail_analysis)
         count = scan["n_measured"]
         if count!=scan["mask"].sum() or count!=len(np.unique(scan["coords"],axis=0)):
             raise RuntimeError("Measurement count mismatch")
@@ -4606,7 +4734,8 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
                                new=h["new_measured"],checked=h["checked"],transfer_degree=h.get("transfer_degree"),
                                transfer_n=h.get("transfer_n",0),
                                f_max=h["stage_fmax"],change=h["frequency_change"],check=h["check_nrmse"],
-                               nrmse=_relative_error(h["mu_map"],truth)))
+                               nrmse=_relative_error(h["mu_map"],truth),
+                               **_stage_change_fields(h)))
         print(n,mode,model,count,row["nrmse_final"],row["strict_pass"],row["stop"],flush=True)
         del scan
     return result,stages
@@ -5235,35 +5364,113 @@ def plot_component_spread(ax, trend, sigma, error, name, n_bins, *, antenna=None
     trend.legend(loc="upper left", frameon=False)
 
 
+def _stage_change_map(previous, current, key):
+    """The RMS of the finite pixel values equals the corresponding stage statistic."""
+    if key == "delta_phase_mrad":
+        valid = (np.abs(previous) > 0) & (np.abs(current) > 0)
+        phase = np.abs(np.angle(current * np.conj(previous)))
+        phase[~valid] = np.nan
+        return 1000 * phase
+    if key == "delta_amplitude_pct":
+        previous, current = np.abs(previous), np.abs(current)
+    elif key != "delta_s_pct":
+        raise ValueError(f"Unknown change metric: {key}")
+    rms = np.linalg.norm(previous.ravel()) / np.sqrt(previous.size)
+    if not rms:
+        return np.full(previous.shape, np.nan)
+    return 100 * np.abs(current - previous) / rms
+
+
+def plot_stage_change_maps(scan):
+    """Yield one figure per quantity, with a common scale across adjacent stages."""
+    pairs = stage_change_rows(scan)
+    if not pairs:
+        return
+    from matplotlib.colors import PowerNorm
+    images = [h.get("stage_snapshot", h)["mu_map"] for h in scan["history"]]
+    grid = scan["grid"]
+    cols = 2 if len(pairs) == 4 else min(3, len(pairs))
+    rows = (len(pairs) + cols - 1) // cols
+    size = (max(6.5, 4.1 * cols + 1.0), 1.0 + rows * (1.1 + 3.1 / grid.display_ratio))
+    cmap = plt.get_cmap("magma").with_extremes(bad="#d1d5db")
+    for key, _ in stage_change_columns(scan["mode"]):
+        name, unit = {"delta_s_pct": ("Field", "%"),
+                      "delta_amplitude_pct": ("Amplitude", "%"),
+                      "delta_phase_mrad": ("Phase", " mrad")}[key]
+        fig, axes = plt.subplots(rows, cols, figsize=size, squeeze=False, constrained_layout=True)
+        fig.suptitle(f"{name} change  ·  Case {scan['option']}  ·  {scan['model_name']}  ·  "
+                     f"{SCAN_MODES[scan['scan_mode']]}", fontsize=13, fontweight="bold")
+        artists = []
+        peak = 0.
+        for ax, pair, prev, curr in zip(axes.flat, pairs, images, images[1:]):
+            title = f"{pair['from_stage']} → {pair['to_stage']}"
+            if pair[key] is None:
+                ax.text(.5, .5, f"{title}\nUndefined", ha="center", va="center", transform=ax.transAxes)
+                ax.axis("off")
+                continue
+            change = _stage_change_map(prev, curr, key)
+            peak = max(peak, np.nanmax(change))
+            artists.append(grid.imshow(ax, change, cmap=cmap))
+            # Keep isolated changes visible when the full grid is reduced to a panel.
+            active = (prev != curr) & (change > 0)
+            if 0 < np.count_nonzero(active) <= min(256, .01 * change.size):
+                xy = grid.xy(np.argwhere(active))
+                artists.append(ax.scatter(*xy.T, c=change[active], cmap=cmap, s=14, linewidths=0))
+            ax.set_title(f"{title}    RMS {pair[key]:.5g}{unit}", fontsize=10)
+            ax.tick_params(labelsize=8)
+        for ax in list(axes.flat)[len(pairs):]:
+            ax.axis("off")
+        if artists:
+            norm = PowerNorm(gamma=.5, vmin=0, vmax=peak or 1.)
+            for artist in artists:
+                artist.set_norm(norm)
+            if peak:
+                label = ("Absolute relative phase (mrad)" if name == "Phase" else
+                         f"Absolute {name.lower()} change (% of previous RMS)")
+                fig.colorbar(artists[0], ax=axes, shrink=.86, pad=.02, label=label)
+        yield name, fig
+
+
 def plot_stage_progression(ground_truth, stage_history):
-    """Plot each of the seven reconstructions and ground truth on a shared scale per component."""
+    """Show the same input-grid images used for stage changes in either scan mode."""
     grid, antenna = stage_history[-1]["grid"], stage_history[-1].get("antenna")
-    components = [image_components(h["mu_map"]) for h in stage_history]
-    for name, reference in image_components(ground_truth).items():
+    snapshots = [h.get("stage_snapshot", h) for h in stage_history]
+    components = [image_components(h["mu_map"]) for h in snapshots]
+    references = image_components(ground_truth) if ground_truth is not None else {}
+    for name in components[0]:
         height = 2.0 + 6.8 / max(1.0, grid.display_ratio)
         fig, axes = plt.subplots(2, 4, figsize=(16, height), constrained_layout=True)
-        limits = _shared_limits(name, reference, *(fields[name] for fields in components))
+        reference = references.get(name)
+        images = [fields[name] for fields in components]
+        limits = _shared_limits(name, *images) if reference is None else _shared_limits(name, reference, *images)
         label = _component_label(name, antenna)
+        key, change, unit = {"Value": ("delta_s_pct", "Δₛ", "%"),
+                             "Amplitude": ("delta_amplitude_pct", "Amplitude Δ", "%"),
+                             "Phase": ("delta_phase_mrad", "Phase RMS", " mrad")}[name]
         fig.suptitle(f"Reconstruction by stage · {label}", fontsize=15, fontweight="bold")
-        for ax, h, fields in zip(axes.flat, stage_history, components):
-            data = fields[name]
-            draw_component(ax, data, name, limits=limits, grid=grid)
-            pts = grid.xy(h["new_coords"])
+        for ax, h, snapshot, data in zip(axes.flat, stage_history, snapshots, images):
+            im = draw_component(ax, data, name, limits=limits, grid=grid)
+            pts = grid.xy(snapshot["new_coords"])
             if len(pts):
                 ax.scatter(*pts.T, s=3.5, c="red", alpha=0.7)
-            pct = 100.0 * h["cum_measured"] / ground_truth.size
-            score = _rmse_caption(component_error(data, reference, name), name, antenna)
-            ax.set_title(
-                f"Stage {h['stage']} · stride {h['stride']} · +{len(pts):,} pts\n"
-                f"{pct:.1f}% of input grid · {score}", fontsize=9.5,
-            )
+            details = []
+            if key in h:
+                delta = h[key]
+                details.append(f"{change} {delta:.4g}{unit}" if delta is not None else f"{change} —")
+            if reference is not None:
+                details.append(_rmse_caption(component_error(data, reference, name), name, antenna))
+            detail = " · ".join(details)
+            ax.set_title(f"Stage {h['stage']} · +{len(pts):,} pts · {snapshot['cum_measured']:,} total\n"
+                         f"{detail}", fontsize=9.5)
             ax.tick_params(labelsize=8)
-        for unused in list(axes.flat)[len(stage_history):-1]:
+        for unused in list(axes.flat)[len(stage_history):]:
             unused.axis("off")
-        ax_gt = axes.flat[-1]
-        im = draw_component(ax_gt, reference, name, limits=limits, grid=grid)
-        ax_gt.set_title("Ground truth")
-        ax_gt.tick_params(labelsize=8)
+        if reference is not None:
+            ax_gt = axes.flat[-1]
+            ax_gt.axis("on")
+            im = draw_component(ax_gt, reference, name, limits=limits, grid=grid)
+            ax_gt.set_title("Ground truth")
+            ax_gt.tick_params(labelsize=8)
         bar = fig.colorbar(im, ax=axes, shrink=0.85, pad=0.01, label=label)
         if name == "Phase":
             label_phase_scale(bar)
@@ -5298,6 +5505,8 @@ def main():
     parser.add_argument("--fmax-budget",type=int,default=FMAX_BUDGET)
     parser.add_argument("--energy-fraction",type=float,default=ENERGY_FRACTION,help="Cumulative energy fraction for f_max in (0, 1]")
     parser.add_argument("--plots",action=argparse.BooleanOptionalAction,default=SHOW_PLOTS)
+    parser.add_argument("--detail-analysis", action=argparse.BooleanOptionalAction, default=DETAIL_ANALYSIS,
+                        help="Compute image changes, write stage_changes.csv and, with plots enabled, save change maps")
     parser.add_argument("--error-vs-sigma",action=argparse.BooleanOptionalAction,default=SHOW_ERROR_VS_SIGMA,
                         help="Save absolute error vs. ensemble standard deviation plots for unmeasured validation points")
     parser.add_argument("--tune-rbf",action=argparse.BooleanOptionalAction,default=RBF_PILOT_TUNING)
@@ -5323,6 +5532,7 @@ def main():
         parser.error("Check function IDs and modes. Example --option 1 2 3 --function-modes 1=1 2=2 3=0")
     report=run_configured(x_range=args.x_range,y_range=args.y_range,f_prior=args.f_prior,
            regression_scaling=args.regression_scaling,
+           detail_analysis=args.detail_analysis,
            budget_control=args.budget_control,fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
            refit_csv_path=(REFIT_CSV_PATH or args.output/"refit_comparison.csv") if args.compare_refit else None,
            fmax_mode=args.fmax_mode,fmax_budget=args.fmax_budget,
@@ -5333,17 +5543,27 @@ def main():
            csv_path=CSV_PATH or args.output/"comparison.csv",stage_csv_path=STAGE_CSV_PATH or args.output/"stages.csv",
            data_dir=DATA_DIR or args.output/"data")
     save_comparison(report["progress"],args.output/"progress.csv")
+    if args.detail_analysis:
+        changes = [dict(scan_mode=mode, option=n, model=m, center=c, policy=p, value_type=item["mode"], **row)
+                   for mode,c,p,m,n,item in iter_scans(report["experiments"]) for row in stage_change_rows(item)]
+        if changes:
+            save_comparison(changes, args.output/"stage_changes.csv")
+            print("Changes between stages", (args.output/"stage_changes.csv").resolve())
     for _,_,_,_,n,item in iter_scans(report["experiments"]):
         known = item["has_ground_truth"]
         print(f"\n{SCAN_MODES[item['scan_mode']]} · {n} · {item['model_name']} · {item['center_name']} · {item['policy_name']}")
         print("Regression scaling", item["regression_scaling"], "| x", item["x_range"], "| y", item["y_range"])
-        print("Step     Measured        f_max" + ("       NRMSE" if known else ""))
+        columns = stage_change_columns(item["mode"]) if args.detail_analysis else ()
+        print("Step     Measured        f_max" + "".join(f"{label:>19}" for _, label in columns)
+              + ("       NRMSE" if known else ""))
         for row in item["progress"]:
             frequency = "—" if row["f_max"] is None else f"{row['f_max']:.6g}"
             error = ""
             if known:
                 error = "           —" if row["nrmse"] is None else f"{row['nrmse']:12.4%}"
-            print(f"{row['step']:<7}{row['measured']:10,d}{frequency:>13}{error}")
+            changes = "".join(f"{row[key]:19.5g}" if row[key] is not None else f"{'—':>19}"
+                              for key, _ in columns)
+            print(f"{row['step']:<7}{row['measured']:10,d}{frequency:>13}{changes}{error}")
     if report["refit_comparison"]:
         print("\nRefit comparison on the common k=10 grid")
         for rec in report["refit_comparison"]:
@@ -5383,6 +5603,12 @@ def main():
                 fig.savefig(args.output/f"{prefix}_{tag}.png",dpi=120,bbox_inches="tight")
                 plt.close(fig)
             save_plot(plot_stage_metrics(item),"progress")
+            if args.detail_analysis:
+                save_plot(plot_stage_changes(item), "stage_changes")
+                for tag, fig in plot_stage_change_maps(item):
+                    save_plot(fig, "stage_change_" + tag)
+                for tag, fig in plot_stage_progression(item.get("ground_truth"), item["history"]):
+                    save_plot(fig, "stages_" + tag)
             route_stage = min(len(item["history"]),args.route_stage or (2 if args.order_scope=="centers" else 1))
             save_plot(plot_scan_routes(item, route_stage),"routes")
             if SHOW_FMAX_DIAGNOSTICS:
@@ -5394,10 +5620,8 @@ def main():
                 data=(item["ground_truth"],item["mask"],item["history"])
                 if args.error_vs_sigma:
                     save_plot(plot_error_vs_ensemble_std(*data),"uncertainty")
-                if DETAIL_ANALYSIS:
+                if args.detail_analysis:
                     save_plot(plot_scan_results(*data,item["last_stats"]),"process")
-                    for tag,fig in plot_stage_progression(data[0],data[2]):
-                        save_plot(fig,"stages_"+str(tag))
             else:
                 save_plot(show_measurement_results(item),"measurement")
             if item.get("prediction_k10") is not None:

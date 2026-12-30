@@ -7,7 +7,7 @@ Estimate a real or complex field from a subset of points on a two-dimensional gr
 
 Both entry points can run the built-in examples without an instrument.
 
-[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
+[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
 
 ## Quick start
 
@@ -36,6 +36,7 @@ Open `scan_7stage_retrain.ipynb`, edit the **first code cell**, then choose **Ru
 | Visit order | Concentric rings | Original order |
 | Default complex grid | 563 × 563 | 1359 × 1359 |
 | Signal | Complex | Complex |
+| Image changes (`DETAIL_ANALYSIS`) | `False` | `False` |
 
 **Check `SCAN_MODE` before running.** The notebook and the script default to validation (`1`). The first code cell determines how the next notebook run behaves.
 
@@ -50,6 +51,7 @@ VALUE_TYPE = "complex"
 SCAN_ORDER = 1
 PREDICT_K10 = True
 SHOW_PLOTS = True
+DETAIL_ANALYSIS = False
 SHOW_ERROR_VS_SIGMA = True
 ```
 
@@ -335,18 +337,42 @@ Multi-RBF uses multiple Gaussian widths when the check error exceeds 5% and the 
 
 ## Read the results
 
-The command line writes to `results_retrain/` unless you specify `--output`. Notebook results remain in memory unless you set export paths. Use distinct filenames for the three CSV tables.
+The command line writes to `results_retrain/` unless you specify `--output`. Notebook results remain in memory unless you set export paths. Use distinct filenames for the CSV exports.
 
-| Output | Notebook setting | Contents |
+| Command-line output | Notebook setting or result | Contents |
 |---|---|---|
 | `comparison.csv` | `CSV_PATH` | Selected result for each scan configuration |
 | `stages.csv` | `STAGE_CSV_PATH` | New measurements, cumulative counts and thresholds by stage |
+| `progress.csv` | `progress` in memory | Completed stages and the final reconstruction |
+| `stage_changes.csv` | `stage_change_rows(result)` | One row per consecutive stage pair when `DETAIL_ANALYSIS` is enabled |
 | `refit_comparison.csv` | `REFIT_CSV_PATH` | Paired refit results when comparisons are enabled |
 | `data/*.npz` | `DATA_DIR` | Coordinates, measured mask, readings, predictions and reconstruction |
 | `mode_checks.csv` | `mode_checks` in memory | Agreement between modes for the same function |
 | PNG figures | `SHOW_PLOTS` | Paths, frequency diagnostics, field maps and available validation plots |
 
 In the notebook, Section 3 contains the tables. Section 4 shows the final grid above the model's own `k=10` grid. Validation puts ground truth, prediction and absolute error side by side, with separate figures for amplitude and phase. Section 5 compares absolute error with ensemble spread at unmeasured points.
+
+### Optional image changes between stages
+
+Set `DETAIL_ANALYSIS = True` in the first notebook code cell **before scanning**, or pass `detail_analysis=True` to `run_configured()`. Both validation and measurement-only scans use the same diagnostic. Comparing the stored reconstructions requires no extra measurements and leaves the stopping criteria unchanged.
+
+| `DETAIL_ANALYSIS` | `SHOW_PLOTS` | Image-change diagnostics |
+|---|---|---|
+| `False` (default) | Either | Skip change calculations, timing, columns, files and figures. Standard scan results remain available. |
+| `True` | `False` | Compute and report changes in the stage tables and exports. |
+| `True` | `True` | Also plot the trend, spatial change maps and stage reconstructions. |
+
+This command runs Multi-RBF on complex Case 5 in measurement-only mode.
+
+```bash
+python scan_7stage_retrain.py --option 5 --model 2 --value-type complex --scan-mode 2 --scan-order 1 --detail-analysis --plots --no-compare-refit --output case5_details
+```
+
+Use `--no-plots` for numbers only or `--no-detail-analysis` to skip the diagnostics. Use a fresh output folder to avoid confusing earlier plots with new results. In the notebook, Section 3 shows the stage values and Section 5 compares consecutive stages. Call `show_stage_changes(result)` to review a detailed run without taking new measurements.
+
+For consecutive reconstructions $v_{s-1}$ and $v_s$ on the same input grid, `delta_s_pct` is $100\,\lVert v_s-v_{s-1}\rVert_2/\lVert v_{s-1}\rVert_2$. Complex scans also report `delta_amplitude_pct` using the two magnitudes and `delta_phase_mrad` using the RMS of the shortest relative phase in milliradians. Pixels with zero magnitude in either image are excluded from phase comparisons. A small change indicates stability and does not establish accuracy.
+
+Comparisons start at S1 → S2 and exclude the postprocessing row `Final`. A zero previous norm makes the percentage change undefined. Undefined values appear as blank CSV cells or `NaN` in the per-stage NPZ arrays. With detailed analysis enabled, `image_change_s` in `comparison.csv` records the time spent computing the change metrics.
 
 ### Which numbers should I compare?
 
