@@ -2286,6 +2286,37 @@ def _local_transfer(axes, fine, values, degree, noisy, cubic_backend):
     return a @ values @ b.T
 
 
+def _cross_columns(block, nodes, count):
+    """Select columns by pivoted QR, using the sorted grid indices to resolve ties."""
+    if count == len(nodes):
+        return np.arange(count)
+
+    # Scale before taking norms and bound roundoff relative to the original block.
+    residual = block / (np.max(np.abs(block)) or 1.)
+    tol = np.finfo(residual.real.dtype).eps * max(block.shape) * np.linalg.norm(residual)
+    norms = np.linalg.norm(residual, axis=0)
+    distance = np.full(len(nodes), np.inf)
+    chosen = np.empty(count, dtype=int)
+    for j in range(count):
+        best = norms.max()
+        if best > tol:
+            tied = np.flatnonzero((norms > tol) & (best - norms <= tol))
+        else:
+            # All remaining directions are numerically redundant. Fill spatial gaps.
+            tied = np.flatnonzero(norms >= 0.)
+        pivot = tied[np.argmax(distance[tied])]
+        chosen[j] = pivot
+        distance = np.minimum(distance, np.abs(nodes - nodes[pivot]))
+        if best > tol and j + 1 < count:
+            # Reorthogonalize with the Hermitian inner product for complex fields.
+            q = residual[:, pivot] / norms[pivot]
+            for _ in range(2):
+                residual -= np.outer(q, q.conj() @ residual)
+            norms = np.linalg.norm(residual, axis=0)
+        norms[chosen[:j+1]] = -np.inf
+    return np.sort(chosen)
+
+
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                   order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None,
                   early_local=None, adaptive_order=None, detail_analysis=None):
@@ -2300,7 +2331,6 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     stage_cubic = _stage_cubic_backend(cubic_backend, 1)
     reuse = cubic_backend == "hybrid" and (JOINT_REUSE if reuse is None else reuse)
     radial_order = checked_surface = last_probes = None
-    from scipy.linalg import qr
     from scipy.ndimage import zoom
     shape = grid.shape
     extent = grid.intervals
@@ -2621,7 +2651,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 rest = np.setdiff1d(np.arange(len(y)),rows)
                 block = lattice(x,y[rows]).T if transpose else lattice(y[rows],x)
                 positive = mode=="real" and np.min(z[mask])>=0
-                keep = np.sort(qr(block**2 if positive else block,mode="economic",pivoting=True)[2][:rank])
+                keep = _cross_columns(block**2 if positive else block, x, rank)
                 cols = lattice(x[keep],y[rest]).T if transpose else lattice(y[rest],x[keep])
                 # Disjoint checks for interpolation choice and stopping.
                 q = probes(32 if limit<4000 else 48)

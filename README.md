@@ -7,7 +7,7 @@ Estimate a real or complex field from a subset of points on a two-dimensional gr
 
 Both entry points can run the built-in examples without an instrument.
 
-[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
+[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [QR repeatability](#qr-repeatability-over-48-scans) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
 
 ## Quick start
 
@@ -194,6 +194,12 @@ Run `python scan_7stage_retrain.py --help` for all flags. Choose a fresh output 
 
 `ORDER_SCOPE = "all"` orders every batch. `"centers"` limits reordering to cell centers. `SHOW_ROUTE = True` compares paths over the same coordinates without taking new measurements. A time-varying signal can give different readings when the visit order changes.
 
+### Reproducible QR column selection
+
+From stage 3 onward, the row-and-column branch uses pivoted QR to decide which columns to measure on the remaining rows. For symmetric fields such as Cases 7 and 11, the last few candidate columns can carry almost identical information. Roundoff in a reading can then change a pivot, the unmeasured positions available for later checks and occasionally the number of new readings.
+
+Both the notebook and the script call `_cross_columns`. For an $m \times n$ block $B$, the tolerance is $\tau=\epsilon\max(m,n)\lVert B\rVert_F$, where $\epsilon$ is machine precision. The algorithm reorthogonalizes the residual columns using the complex conjugate in the inner product for complex fields. It treats residual norms above $\tau$ and within $\tau$ of the largest norm as tied. When all remaining norms are at most $\tau$, every remaining column is eligible. Among eligible columns it maximizes the distance to the nearest selected column, using actual grid positions. The lower coordinate wins an equal-distance tie or an initial tie. The reconstruction cutoff and stopping rules are unchanged.
+
 ### Earlier local stopping and interpolation order
 
 The script, notebook and benchmark drivers use **Early only** from Table 26 by default. The two switches are independent.
@@ -223,6 +229,21 @@ python -m unittest -v test_budget test_benchmarks test_ranges
 
 For the default scan in the notebook, set `RUN_BENCHMARK = True` in the last cell. The 12 built-in cases, two field types and two pilot ensembles give 48 scans. The notebook saves `joint_k20_run.csv`, `joint_stages_run.csv` and `joint_summary_run.csv`. The first two files include the active local policy. The stage file also gives the new and cumulative readings, transfer degree and counts of selection and stopping probes. The official benchmark excludes user functions and instruments.
 
+### QR repeatability over 48 scans
+
+The [comparison with the previous implementation](results_qr_pivot/comparison.csv) uses [commit a81edcd](https://github.com/inholeegithub/adaptive_grid_knn_ensemble/commit/a81edcd95a2f6ff85cf7523a4717b3743962c756) as the baseline. Each version ran 12 cases × 2 field types × 2 ensembles, with 100 independent repetitions per condition and visit order. The 19,200 scans used the unit square, no added noise and one OpenBLAS thread per process. The row-and-column branch ran in 36 conditions. Cases 1, 2 and 5 used local refinement in the other 12.
+
+| Visit order | Conditions with identical positions in all 100 runs, previous → revised | Runs differing from the most frequent position set, previous → revised |
+|---|---:|---:|
+| Concentric rings (notebook) | 42/48 → **48/48** | 72/4,800 → **0/4,800** |
+| Original order (script) | 43/48 → **48/48** | 23/4,800 → **0/4,800** |
+
+Within each visit order, the revised scans also repeated the exact acquisition sequence and stage assignment. The sum of the 48 median reading counts fell from **87,294 to 87,278**. Eight conditions used fewer readings and 40 kept the same count. For complex Case 11, both ensembles consistently used 879 points. Every scan met the 1% NRMSE target. The maximum input and output NRMSE remained 0.910746% and 0.912590%, respectively.
+
+Individual errors can still change. The largest increase in median output NRMSE occurred in complex Case 3, from 0.092965% to 0.103865%. Scoring both versions on the original 736 × 736 grid gave the same increase to six decimal places. Repeatability here describes the tested coordinates and visit sequences. Floating-point values can still vary, and hardware or measurement noise can affect the outcome.
+
+See the [per-case report](results_qr_pivot/README.md), [recorded routes](results_qr_pivot/routes.csv) and [verification and reproduction instructions](results_qr_pivot/verification/README.md).
+
 ### Compare local stopping rules
 
 [The paired benchmark](benchmark_local_refinement.py) compares the original rule with the current controller defaults. Use separate output folders to keep the results from each run.
@@ -238,6 +259,8 @@ Each scan selects its own points on the `k20` input grid in the original visit o
 - `comparison.csv` gives Original and Default (Early only) side by side for Tables 24 and 25.
 - `policies.csv` records one row per scan. With `--paper` the 12 local scans also run Order only and Revised (both options) for the four-way comparison in Table 26. The primary comparison stays Original versus Default.
 - `stages.csv` records the method, readings, bandwidth, prediction NRMSE and interpolation decisions at each stage.
+
+The following local stopping comparison predates the [QR update](#qr-repeatability-over-48-scans). Its default column uses the earlier column selection rule.
 
 | Field | Original readings | Default readings | Saved | Maximum input NRMSE, original → default | Maximum target NRMSE, original → default |
 |---|---:|---:|---:|---:|---:|
@@ -282,7 +305,7 @@ The paper reports the following measurements on macOS 15.5 arm64 with Python 3.1
 | Three cubic backends, reuse off | 864 | Hybrid reduced the sum of median cubic times by 33.66% and scan times by 2.26% relative to `make_interp_spline`. |
 | Hybrid with and without reuse | 576 | Reuse reduced the sum of median scan times from 13,248.63 to 8,004.58 ms (39.58%). |
 
-All 288 reuse pairs agreed on stopping stage, bandwidth and target grid. The measurement sequences agreed in 286 pairs. Case 11 showed two small variations, including one complex Multi-RBF run with 880 versus 883 readings. The largest absolute difference in target NRMSE was 1.37 × 10⁻⁶ percentage points.
+Before the QR update, all 288 reuse pairs agreed on stopping stage, bandwidth and target grid. The measurement sequences agreed in 286 pairs. Case 11 showed two small variations, including one complex Multi-RBF run with 880 versus 883 readings. The largest absolute difference in target NRMSE was 1.37 × 10⁻⁶ percentage points.
 
 **Historical data.** The archived [three-spline report](all_spline_report.md), [reuse report](hybrid_reuse_report.md), [Case 5 three-method trials](case5_hybrid_results.csv) and [two-method trials](case5_spline_results.csv) used the original local stopping rule. The commands above keep new output separate from those files.
 
