@@ -1,5 +1,7 @@
-"""Seven-stage adaptive scanning with per-function validation or measurement only. Requires Python 3.10 or later.
+"""Seven-stage adaptive scanning or single-stage full-grid acquisition. Requires Python 3.10 or later.
 
+python scan_7stage_retrain.py --full-grid --scan-order raster --option 5 --shape 282 282 --scan-mode 2
+python scan_7stage_retrain.py --full-grid --scan-order spiral --option 5 --shape 90 160 --scan-mode 2
 python scan_7stage_retrain.py --scan-order 2 --option all --scan-mode 0 --model 0
 python scan_7stage_retrain.py --option 1 2 3 --function-modes 1=1 2=2 3=0 --shape 65 65
 python scan_7stage_retrain.py --scan-mode 2 --model 2 --option 13
@@ -13,6 +15,7 @@ OPTION = 2                   # One ID, a list of IDs, "all" including custom fun
 # OPTION = [1, 2, 3, 4, 5]     # All synthetic test signals
 # OPTION = [6, 12]                  # Compare the ideal array with an array with feed errors
 SCAN_MODE = 1                # 0 both where available / 1 validation / 2 measurement only
+RASTER_SCAN = False          # True measures the entire grid in Stage 1. SCAN_ORDER selects the path.
 FUNCTION_MODES = {}          # Per-function overrides, e.g. {1: 1, 2: 2, 3: 0, 4: 1, 5: 2}
 VALUE_TYPE = "complex"       # "real" for a scalar or "complex" for amplitude and phase
 # Reference counts on a unit span, including both endpoints.
@@ -40,11 +43,11 @@ Y_RANGE = (0.0, 1.0)
 INITIAL_STRIDE = None        # None for automatic spacing or a positive integer stride
 
 # Acquisition order. Point selection and training order stay the same.
-SCAN_ORDER = 0               # 0 original order / 1 concentric rings / 2 spiral
-ORDER_SCOPE = "all"          # "all" for every stage or "centers" for cell centers only
+SCAN_ORDER = 0               # 0 original / 1 "rings" / 2 "spiral" / 3 "raster". Full-grid order 0 is raster.
+ORDER_SCOPE = "all"          # Adaptive scans only. Use "all" for every batch or "centers" for cell centers.
 SCAN_CENTER = None           # Physical coordinates (x, y). Defaults to the midpoint of the scan area.
 TURN_SPACING = None          # Radial increment per turn or ring width. None selects it automatically.
-SHOW_ROUTE = True            # Compare the three paths for one example without taking new measurements.
+SHOW_ROUTE = True            # Show paths from stored coordinates without additional measurements.
 ROUTE_STAGE = None           # None selects a stage automatically. Choose 1-7 to display a specific stage.
 
 # 2. Regression and phase correction
@@ -77,11 +80,12 @@ SHOW_FMAX_DIAGNOSTICS = True # Plot measurement locations and residual energy ve
 # The reference is unknown until the scan finishes. Recheck both denominators afterwards.
 JOINT_CONTROL = True        # Combine spectral convergence and out-of-sample errors in adaptive mode.
 JOINT_CUBIC = "hybrid"       # Alternatives: "make_interp_spline", "RectBivariateSpline"
+JOINT_SMOOTHING = "qr"       # Noise branch only. Alternatives: "svd" (Fourier basis), "direct_svd" (measured grid).
 JOINT_REUSE = True           # Reuse the frequency order and final predictions in Hybrid.
 JOINT_EARLY_LOCAL = True    # Check local convergence one stage earlier.
 JOINT_ADAPTIVE_ORDER = False # Set True to select cubic or quintic transfer on fresh probes.
 JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
-BUDGET_CONTROL = True       # False restores the original acquisition and prediction path
+BUDGET_CONTROL = True       # False removes the cumulative reading cap while keeping Joint Scan active.
 MIN_AVOIDANCE = .50
 TARGET_AVOIDANCE = .60
 PROBE_RESERVE = .10
@@ -230,8 +234,8 @@ class ScanGrid:
     """Map array indices (row, column) to physical coordinates (x, y), including both endpoints."""
 
     def __init__(self, shape, x_range=None, y_range=None, *, Lx=None, Ly=None, prediction_only=False,
-                 regression_scaling=None):
-        self.shape = resolve_grid_shape(shape, min_points=2 if prediction_only else 3)
+                 regression_scaling=None, raster_scan=False):
+        self.shape = resolve_grid_shape(shape, min_points=2 if prediction_only or raster_scan else 3)
         self.ny, self.nx = self.shape
         self.x_range = _axis_limits("x", x_range, Lx)
         self.y_range = _axis_limits("y", y_range, Ly)
@@ -756,8 +760,12 @@ def _cached_measure(measure):
 
 
 def _plan_sources(scan_mode, option, function_modes, functions, grid, value_type,
-                  settings, custom_function, device_function):
+                  settings, custom_function, device_function, *, raster_scan=False):
     """Check IDs, modes, measurement callbacks and ground truth functions before taking any readings."""
+    def measurement_reader(function, number):
+        source = function if raster_scan else _cached_measure(function)
+        return _custom_reader(source, value_type, number)
+
     if not _integer(scan_mode) or scan_mode not in (0, 1, 2):
         raise ValueError("Set SCAN_MODE to 0 (both), 1 (validation) or 2 (measurement only).")
     if value_type not in MODES:
@@ -791,7 +799,7 @@ def _plan_sources(scan_mode, option, function_modes, functions, grid, value_type
                                           custom_function=custom_function)
             if n == 13 and requested != 1:
                 # Avoid repeated calls to function 13 in measurement-only mode.
-                pure_reader = _custom_reader(_cached_measure(custom_function), value_type, n)
+                pure_reader = measurement_reader(custom_function, n)
             else:
                 pure_reader = reader
         else:
@@ -800,7 +808,7 @@ def _plan_sources(scan_mode, option, function_modes, functions, grid, value_type
             if callable(entry):
                 # A simulated function can be evaluated on the entire grid.
                 reader = _custom_reader(entry, value_type, n)
-                pure_reader = _custom_reader(_cached_measure(entry), value_type, n)
+                pure_reader = measurement_reader(entry, n)
             else:
                 if not isinstance(entry, Mapping) or set(entry) - {"measure", "truth", "name"}:
                     raise ValueError(f"Register function {n} as a callable or a mapping with measure and optional truth and name entries.")
@@ -811,10 +819,10 @@ def _plan_sources(scan_mode, option, function_modes, functions, grid, value_type
                 if not callable(measure):
                     raise ValueError(f"Assign a measurement callback to the measure entry for function {n}.")
                 # Keep validation references out of the instrument reading cache.
-                reader = pure_reader = _custom_reader(_cached_measure(measure), value_type, n)
+                reader = pure_reader = measurement_reader(measure, n)
                 reference = entry.get("truth")
                 has_reference = reference is not None
-                if requested != 2 and has_reference:
+                if requested != 2 and has_reference and (not raster_scan or reference is not measure):
                     truth_reader = _custom_reader(reference, value_type, n, role="ground truth")
         if requested == 1 and not has_reference:
             raise ValueError(f"Function {n} lacks ground truth. Supply a truth callback or choose mode 2.")
@@ -1834,12 +1842,27 @@ def _after_pilot(grid, centers, ids, observed, prior, reference, provisional, ca
     return keep,ratio
 
 
-SCAN_ORDER_NAMES = {0: "Original order", 1: "Concentric rings", 2: "Spiral"}
+SCAN_ORDER_NAMES = {0: "Original order", 1: "Concentric rings", 2: "Spiral", 3: "Raster"}
+SCAN_ORDER_KEYS = ("original", "rings", "spiral", "raster")
+
+
+def _scan_order_code(value, *, full_grid=False):
+    """Resolve numeric or named paths, retaining the original adaptive order as a separate option."""
+    if value is None:
+        value = 3 if full_grid else 1
+    if isinstance(value, str):
+        name = value.strip().lower()
+        if name in SCAN_ORDER_KEYS:
+            value = SCAN_ORDER_KEYS.index(name)
+        elif name in ("0", "1", "2", "3"):
+            value = int(name)
+    if not _integer(value) or value not in SCAN_ORDER_NAMES:
+        raise ValueError('Set SCAN_ORDER to 0 ("original"), 1 ("rings"), 2 ("spiral") or 3 ("raster").')
+    return 3 if full_grid and value == 0 else int(value)
 
 
 def _check_route(grid, scan_order, order_scope, scan_center, turn_spacing):
-    if not _integer(scan_order) or scan_order not in SCAN_ORDER_NAMES:
-        raise ValueError("Set SCAN_ORDER to 0 (original order), 1 (concentric rings) or 2 (spiral).")
+    scan_order = _scan_order_code(scan_order)
     if not isinstance(order_scope, str) or order_scope not in ("all", "centers"):
         raise ValueError('ORDER_SCOPE must be "all" or "centers".')
     if scan_center is None:
@@ -1855,7 +1878,7 @@ def _check_route(grid, scan_order, order_scope, scan_center, turn_spacing):
         if step.ndim or step.dtype.kind not in "iuf" or not np.isfinite(step) or float(step) <= 0:
             raise ValueError("TURN_SPACING must be None or a positive finite number.")
         turn_spacing = float(step)
-    return (x, y), turn_spacing
+    return scan_order, (x, y), turn_spacing
 
 
 def _route_indices(grid, coords, order, center, spacing, center_mask=None):
@@ -1866,11 +1889,19 @@ def _route_indices(grid, coords, order, center, spacing, center_mask=None):
     slots = perm if center_mask is None else np.flatnonzero(center_mask[tuple(coords.T)])
     if len(slots) < 2:
         return perm, None
-    pts = grid.xy(coords[slots])
+    selected = coords if center_mask is None else coords[slots]
+    if order == 3:
+        # A raster always returns to the leftmost selected column of the next row.
+        rows, cols = selected.T
+        perm[slots] = slots[np.lexsort((cols, rows))]
+        return perm, None
+    pts = grid.xy(selected)
     if spacing is None:
-        # Estimate turn spacing from physical distances between neighboring samples, even on irregular subsets.
-        nearest = cKDTree(pts).query(pts, k=2)[0][:, 1]
-        spacing = float(np.median(nearest))
+        if len(pts) == grid.nx * grid.ny:
+            spacing = min(grid.dx, grid.dy)
+        else:
+            nearest = cKDTree(pts).query(pts, k=2)[0][:, 1]
+            spacing = float(np.median(nearest))
     dx, dy = (pts - center).T
     r = np.hypot(dx, dy)
     a = np.mod(np.arctan2(dy, dx) / (2*np.pi), 1.0)
@@ -1894,7 +1925,7 @@ def _route_indices(grid, coords, order, center, spacing, center_mask=None):
 
 def order_grid_points(grid, coords, scan_order=0, *, scan_center=None, turn_spacing=None):
     """Reorder a batch of (row, column) pairs without calling the instrument."""
-    center, spacing = _check_route(grid, scan_order, "all", scan_center, turn_spacing)
+    scan_order, center, spacing = _check_route(grid, scan_order, "all", scan_center, turn_spacing)
     coords = np.asarray(coords)
     if coords.size == 0 and coords.shape in ((0,), (0, 2)):
         return np.empty((0, 2), dtype=int)
@@ -1926,30 +1957,77 @@ def _cell_center_mask(grid, stride, enabled):
     return mask
 
 
+def _plot_dense_route(result):
+    """Show every visit index and magnify consecutive moves near the start of the scan."""
+    grid, coords, xy = result["grid"], result["coords"], result["coords_xy"]
+    visit = np.empty(grid.shape, dtype=int)
+    visit[tuple(coords.T)] = np.arange(1, len(coords)+1)
+    fig, (ax, detail) = plt.subplots(1, 2, figsize=(12.5, 5.9), constrained_layout=True)
+    image = grid.imshow(ax, visit, cmap="viridis")
+    fig.colorbar(image, ax=ax, label="Visit number", shrink=.85)
+    ax.scatter(*xy[0], s=76, color="#126648", edgecolors="white", clip_on=False, zorder=4)
+    ax.scatter(*xy[-1], s=82, color="#CF392B", marker="X", edgecolors="white", clip_on=False, zorder=5)
+    length = np.linalg.norm(np.diff(xy, axis=0), axis=1).sum()
+    ax.set_title(f"Full grid · path length {length:.4g}")
+
+    # A visit outside the detail window breaks the path, even if it returns to the same row.
+    window = np.minimum(grid.shape, 13)
+    row, col = np.clip(coords[0] - window//2, 0, grid.shape - window)
+    ny, nx = window
+    indices = np.sort(visit[row:row+ny, col:col+nx], axis=None) - 1
+    points = xy[indices]
+    edges = np.flatnonzero(np.diff(indices) == 1)
+    steps = points[edges+1] - points[edges]
+    detail.set(xlim=(grid.x[col]-.6*grid.dx, grid.x[col+nx-1]+.6*grid.dx),
+               ylim=(grid.y[row+ny-1]+.6*grid.dy, grid.y[row]-.6*grid.dy),
+               aspect="equal", xlabel="x", ylabel="y")
+    if len(edges):
+        detail.quiver(*points[edges].T, *steps.T, angles="xy", scale_units="xy", scale=1.08,
+                      width=.0035, color="#366B85", headwidth=4, headlength=5)
+    detail.scatter(*points.T, c="#19324C", s=8, zorder=3)
+    detail.scatter(*xy[0], s=76, color="#126648", edgecolors="white", zorder=4)
+    detail.set_title(f"Start detail · {ny} × {nx} points")
+    fig.suptitle(f"Stage 1 · {result['order_name']} · {len(coords):,} points\nStart = green dot   /   End = red X")
+    return fig
+
+
 def plot_scan_routes(result, stage=1):
-    """Compare three routes for the same points in one stage without taking additional measurements."""
+    """Show the recorded route and compare paths on the same batches without new measurements."""
     from matplotlib.collections import LineCollection
-    if not _integer(stage) or not 1 <= stage <= len(result["history"]):
-        raise ValueError("Choose a stage from 1 to 7 to plot the route.")
-    h = result["history"][stage-1]
+    full = result.get("raster_scan", False)
+    last = 1 if full else len(result["history"])
+    if not _integer(stage) or not 1 <= stage <= last:
+        raise ValueError(f"Choose a completed stage from 1 to {last} to plot the route.")
     grid = result["grid"]
     scope = result["order_scope"]
-    cmask = (_cell_center_mask(grid, result["history"][0]["stride"], result["center_check"])
-             if scope == "centers" else None)
-    raw = h["fit_coords"]
-    n_pilot = h["pilot_count"]
-    groups = [part for part in (raw[:n_pilot], raw[n_pilot:]) if len(part)]
-    groups.extend(h.get("fmax_groups", []))
-    groups = h.get("batches",groups)
-    panels = [("Original", 0), ("Concentric rings", 1), ("Spiral", 2)]
-    fig, axes = plt.subplots(1,3,figsize=(13.5,5.55), constrained_layout=True)
-    for ax, (title, code) in zip(axes, panels):
-        block = []
-        for group in groups:
-            ids, _ = _route_indices(grid, group, code, result["scan_center"],
-                                     result["turn_spacing"], cmask)
-            block.append(group[ids])
-        coords = np.vstack(block) if block else raw
+    if full:
+        if len(result["coords"]) > 4096:
+            return _plot_dense_route(result)
+        raw = actual = result["coords"]
+        groups, n_pilot, cmask = [raw], 0, None
+        paths = (3, 1, 2)
+    else:
+        h = result["history"][stage-1]
+        cmask = (_cell_center_mask(grid, result["history"][0]["stride"], result["center_check"])
+                 if scope == "centers" else None)
+        raw, actual = h["fit_coords"], h["new_coords"]
+        n_pilot = h["pilot_count"]
+        groups = [part for part in (raw[:n_pilot], raw[n_pilot:]) if len(part)]
+        groups.extend(h.get("fmax_groups", []))
+        groups = h.get("batches", groups)
+        paths = (0, 3, 1, 2)
+    fig, axes = plt.subplots(1, len(paths), figsize=(4.5*len(paths), 5.55), constrained_layout=True)
+    for ax, code in zip(axes, paths):
+        title = SCAN_ORDER_NAMES[code]
+        if code == result["scan_order"]:
+            coords = actual
+        else:
+            block = []
+            for group in groups:
+                ids, _ = _route_indices(grid, group, code, result["scan_center"],
+                                         result["turn_spacing"], cmask)
+                block.append(group[ids])
+            coords = np.vstack(block) if block else raw
         xy = grid.xy(coords)
         grid.set_axes(ax, 3)
         ax.set_xlim(grid.x[0]-.043*grid.lengths[0], grid.x[-1]+.043*grid.lengths[0])
@@ -2031,12 +2109,12 @@ def k20_shape(number, mode, x_range=None, y_range=None, *, f_prior=None):
 
 
 def input_grid(number, mode, shape="k20", *, x_range=None, y_range=None, f_prior=None,
-               regression_scaling=None):
+               regression_scaling=None, raster_scan=False):
     """Build one grid for acquisition, prediction, validation and plotting."""
     xr, yr = _scan_ranges(x_range, y_range)
     if isinstance(shape, str) and shape == "k20":
         shape = k20_shape(number, mode, xr, yr, f_prior=f_prior)
-    return ScanGrid(shape, xr, yr, regression_scaling=regression_scaling)
+    return ScanGrid(shape, xr, yr, regression_scaling=regression_scaling, raster_scan=raster_scan)
 
 
 def _relative_error(pred, truth):
@@ -2095,6 +2173,18 @@ def _record_stage(history, record, timing, detail_analysis):
         record.update(stage_image_change(previous, record["mu_map"]))
         timing["image_change"] = timing.get("image_change", 0.) + (perf_counter() - start)
     history.append(record)
+
+
+def _resolve_budget_control(value):
+    value = BUDGET_CONTROL if value is None else value
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError("budget_control must be True or False.")
+    return bool(value)
+
+
+def _joint_prior_limit(grid):
+    """Return the initial cap as a fraction of the estimated k=10 grid size."""
+    return int((1-TARGET_AVOIDANCE) * np.prod(1 + np.ceil(grid.intervals/2)))
 
 
 def _scan_limit(grid, frequency):
@@ -2241,29 +2331,63 @@ def _profile_noise(nodes, values):
     return np.linalg.norm(values-design@coef)/np.sqrt(len(nodes)-rank)
 
 
-def _smooth_surface(axes, values):
-    """Project a measured rectangle onto smooth modes, then shrink noise singular values."""
+SMOOTHING_METHODS = ("qr", "svd", "direct_svd")
+
+
+def _resolve_smoothing(smoothing):
+    method = JOINT_SMOOTHING if smoothing is None else smoothing
+    if not isinstance(method, str) or method not in SMOOTHING_METHODS:
+        raise ValueError(f"JOINT_SMOOTHING must be one of {SMOOTHING_METHODS}.")
+    return method
+
+
+def _shrink_singular_values(block, sigma):
+    """Apply the same noise-edge rule to a Fourier block or the full measurement grid."""
+    left, singular, right = np.linalg.svd(block, full_matrices=False)
+    edge = (np.sqrt(block.shape[0]) + np.sqrt(block.shape[1])) * sigma
+    shrunk = np.sqrt(np.maximum(0., singular**2-edge**2))
+    return (left*shrunk) @ right
+
+
+def _smooth_surface(axes, values, *, smoothing=None, cubic_backend="make_interp_spline"):
+    """Estimate noise from the Fourier residual, then shrink a projected or measured matrix."""
+    method = _resolve_smoothing(smoothing)
     factors = []
     for nodes in axes:
         width = max(1, round(10*(len(nodes)-1)/32))
-        q, r = np.linalg.qr(_fourier_design(nodes, width))
-        factors.append((q, np.linalg.inv(r)))
+        design = _fourier_design(nodes, width)
+        if method == "qr":
+            q, r = np.linalg.qr(design)
+            factors.append((q, np.linalg.inv(r)))
+        else:
+            # Keep the resolved left singular vectors of each rectangular Fourier design.
+            u, s, vh = np.linalg.svd(design, full_matrices=False)
+            rank = np.count_nonzero(s > s[0] * max(design.shape) * np.finfo(s.dtype).eps)
+            transform = vh[:rank].conj().T / s[:rank] if method == "svd" else None
+            factors.append((u[:, :rank], transform))
     (qy, iy), (qx, ix) = factors
     block = qy.conj().T @ values @ qx.conj()
     residual = values-qy@block@qx.T
     sigma = np.linalg.norm(residual)/np.sqrt(values.size-block.size)
-    left, singular, right = np.linalg.svd(block, full_matrices=False)
-    edge = (np.sqrt(block.shape[0]) + np.sqrt(block.shape[1])) * sigma
-    shrunk = np.sqrt(np.maximum(0., singular**2-edge**2))
-    coef = iy @ ((left*shrunk)@right) @ ix.T
+    if method == "direct_svd":
+        filtered = _shrink_singular_values(values, sigma)
+        return _surface(axes, filtered, 3, cubic_backend=cubic_backend), sigma
+
+    coef = _shrink_singular_values(block, sigma)
+    if method == "qr":
+        coef = iy @ coef @ ix.T
 
     def evaluate(shape=None, points=None):
         if points is None:
             y, x = [np.linspace(0., 1., n) for n in shape]
         else:
             y, x = points.T
-        a = _fourier_design(y, coef.shape[0]//2) @ coef
-        b = _fourier_design(x, coef.shape[1]//2)
+        a = _fourier_design(y, iy.shape[0]//2)
+        b = _fourier_design(x, ix.shape[0]//2)
+        if method == "svd":
+            # Evaluate B' V / s on each axis before combining the two ill-conditioned factors.
+            a, b = a @ iy, b @ ix
+        a = a @ coef
         result = a@b.T if points is None else np.sum(a*b, axis=1)
         return result if np.iscomplexobj(values) else result.real
     return evaluate, sigma
@@ -2319,9 +2443,11 @@ def _cross_columns(block, nodes, count):
 
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                   order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None,
-                  early_local=None, adaptive_order=None, detail_analysis=None):
-    """Adaptive acquisition using only the grid, measured values and selected ensemble."""
+                  early_local=None, adaptive_order=None, detail_analysis=None, smoothing=None, budget_control=None):
+    """Run Joint Scan with optional enforcement of the cumulative measurement limit."""
+    controlled = _resolve_budget_control(budget_control)
     detail_analysis = _resolve_detail_analysis(detail_analysis)
+    smoothing = _resolve_smoothing(smoothing)
     if cubic_backend is None:
         cubic_backend = JOINT_CUBIC
     early_local = JOINT_EARLY_LOCAL if early_local is None else early_local
@@ -2336,13 +2462,14 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     extent = grid.intervals
     z = np.full(shape,np.nan,dtype=complex if mode=="complex" else float)
     mask = np.zeros(shape,bool)
-    origin,spacing = _check_route(grid,order,scope,origin,spacing)
+    order, origin, spacing = _check_route(grid, order, scope, origin, spacing)
     history,visits = [],[]
-    # The configured input is approximately twice the target resolution per axis.
-    prior_limit = int((1-TARGET_AVOIDANCE)*np.prod(1+np.ceil(extent/2)))
-    limit = prior_limit
+    # Keep the same probe batch sizes in paired scans, even when the cap is disabled.
+    prior_limit = _joint_prior_limit(grid)
+    nominal_limit = prior_limit
+    limit = prior_limit if controlled else mask.size
     checks = max_checks
-    if prior_limit<600 or min(shape)<41 or INITIAL_LIMIT<81 or max_checks<48:
+    if (controlled and prior_limit<600) or min(shape)<41 or INITIAL_LIMIT<81 or max_checks<48:
         raise ValueError("Insufficient grid or budget for joint acquisition.")
     if not (.5<=MIN_AVOIDANCE<=TARGET_AVOIDANCE<1 and JOINT_ERROR>0 and 0<FMAX_REL_TOL<1):
         raise ValueError("Invalid joint convergence or budget settings.")
@@ -2356,7 +2483,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         rc = points[~mask[tuple(points.T)]]
         if not len(rc):
             return
-        if len(rc)>limit-count():
+        if controlled and len(rc)>limit-count():
             raise ValueError("Requested batch exceeds the available budget.")
         perm,_ = _route_indices(grid,rc,order,origin,spacing,cmask)
         ordered = rc[perm]
@@ -2396,7 +2523,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         return _relative_error(surface(points=grid.unit_rc(q)),z[tuple(q.T)]) if len(q) else None
 
     def checkpoint(surface,label,q,err,noise_rms=None,corrected=None, *, transfer=None):
-        nonlocal previous,limit,radial_order,checked_surface,last_probes
+        nonlocal previous,limit,nominal_limit,radial_order,checked_surface,last_probes
         field = surface(shape)
         idx = tuple(q.T) if len(q) else None
         if reuse:
@@ -2417,7 +2544,9 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         times["frequency"] += perf_counter()-tick
         delta = abs(freq/previous-1.) if previous and freq else None
         if freq and stage>=3:
-            limit = min(prior_limit,_scan_limit(grid,freq))
+            nominal_limit = min(prior_limit, _scan_limit(grid, freq))
+            if controlled:
+                limit = nominal_limit
         stable = delta is not None and delta<=FMAX_REL_TOL
         previous = freq
         coords = np.vstack(batches)
@@ -2433,7 +2562,9 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  new_coords=np.vstack(visits[-len(batches):]),fit_coords=coords,pilot_count=0,
                  pilot_spacing=None,batch_spacing=spacing,mu_map=field,var_threshold=0.,
                  working_shape=tuple(map(len,axes)),stage_fmax=freq,check_nrmse=err,noise_rms=noise_rms,corrected_check=corrected,frequency_change=delta,method=label,
-                 budget=limit,reserved=0,available=max(0,limit-before),budget_overrun=max(0,count()-limit),
+                 budget=limit if controlled else None, reserved=0 if controlled else None,
+                 available=max(0,limit-before) if controlled else None,
+                 budget_overrun=max(0,count()-limit) if controlled else None,
                  **feedback)
         if transfer is not None:
             h.update(transfer)
@@ -2467,7 +2598,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         read(rc)
         residuals.append(_profile_noise(u/(n-1), z[tuple(rc.T)]))
         lines.append(_line_features(z[tuple(rc.T)]) if len(rc)>=5 else (1,0.,0.,0.))
-    q = probes(12 if limit<4000 else 24)
+    q = probes(12 if nominal_limit<4000 else 24)
     read(q)
     err = score(surface,np.vstack(batches))
     label = "pilot verification"
@@ -2495,10 +2626,11 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         for stage in (3,4):
             batches = []
             if stage==3:
-                surface, sigma = _smooth_surface(grid.unit_axes(axes), lattice(*axes))
-                label = "spectral shrinkage"
+                surface, sigma = _smooth_surface(grid.unit_axes(axes), lattice(*axes),
+                                                 smoothing=smoothing, cubic_backend=_stage_cubic_backend(cubic_backend, stage))
+                label = "spectral shrinkage" if smoothing != "direct_svd" else "direct SVD shrinkage"
             if limit-count()<96:
-                reason = "budget"
+                reason = "budget" if controlled else "grid capacity"
                 break
             q = probes(96)
             read(q)
@@ -2523,10 +2655,10 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         for stage in range(3,8):
             batches = []
             if checks<2 or limit-count()<2:
-                reason = "budget"
+                reason = "budget" if controlled else ("probe limit" if checks<2 else "grid capacity")
                 break
             if confirm:
-                q = probes(16 if limit<4000 else 32)
+                q = probes(16 if nominal_limit<4000 else 32)
                 read(q)
                 err = score(surface,q)
                 passed = checkpoint(surface,label,q,err)
@@ -2545,19 +2677,20 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     base = 45 if noisy else (21 if coarse else 41)
                     # Leave room for fresh checks and local refinement after the first tensor.
                     room = limit - count()
-                    if room < 80:
+                    if controlled and room < 80:
                         reason = "budget"
                         break
-                    counts = grid.stage_shape(base, budget=min(room - 64, int(.60 * room)))
+                    tensor_limit = min(room - 64, int(.60 * room)) if controlled else None
+                    counts = grid.stage_shape(base, budget=tensor_limit)
                     axes = [_nodes(n,k) for n,k in zip(shape,counts)]
-                    if np.prod(list(map(len,axes)))+64>limit-count():
+                    if controlled and np.prod(list(map(len,axes)))+64>room:
                         reason = "budget"
                         break
                     values = lattice(*axes)
                 else:
                     next_shape = np.minimum(2*np.asarray(values.shape)-1, shape)
-                    if tuple(next_shape)==values.shape or limit-count()<80:
-                        reason = "resolution or budget"
+                    if tuple(next_shape)==values.shape or (controlled and limit-count()<80):
+                        reason = "resolution or budget" if controlled else "resolution"
                         break
                     fine = [_nodes(n,k) for n,k in zip(shape,next_shape)]
                     sharp = abs(values-gaussian_filter(values,.7))
@@ -2575,7 +2708,9 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                         quota = int(.48*np.clip(support,360,1750*span_ratio))
                     else:
                         quota = int(np.clip(.45+.15*(max(bw)/30)**2,.45,.65)*np.clip(support,360,2500*span_ratio))
-                    quota = min(limit-count()-64,quota,np.count_nonzero(priority>=0))
+                    quota = min(quota, np.count_nonzero(priority>=0))
+                    if controlled:
+                        quota = min(limit-count()-64, quota)
                     idx = np.argsort(-priority.ravel(),kind="stable")[:quota]
                     i,j = np.unravel_index(idx,priority.shape)
                     read(np.column_stack((fine[0][i], fine[1][j])))
@@ -2643,7 +2778,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     y,x = x,y
                 if stage>3:
                     rank = min(len(y),len(x),rank+6)
-                if rank*(len(y)+len(x)-rank)+48>limit-count():
+                if controlled and rank*(len(y)+len(x)-rank)+48>limit-count():
                     reason = "budget"
                     break
                 inset = 2 if transpose and len(y)>=rank+4 else 0
@@ -2654,7 +2789,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 keep = _cross_columns(block**2 if positive else block, x, rank)
                 cols = lattice(x[keep],y[rest]).T if transpose else lattice(y[rest],x[keep])
                 # Disjoint checks for interpolation choice and stopping.
-                q = probes(32 if limit<4000 else 48)
+                q = probes(32 if nominal_limit<4000 else 48)
                 read(q)
                 train_check = q[::2]
                 candidates = []
@@ -2705,10 +2840,10 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     return dict(measurement_stats(n,f,*grid.lengths),grid=grid,**grid.metadata(),mode=mode,
         history=history,mask=mask,measured=z,coords=coords,coords_xy=grid.xy(coords),
         stages=np.repeat([h["stage"] for h in history],[h["new_measured"] for h in history]),
-        budget=limit,controlled=True,stop_reason=reason,phase_info=info,timing=times,
+        budget=limit if controlled else None,controlled=controlled,stop_reason=reason,phase_info=info,timing=times,
         final_grid=final,frequency_note=None if f else "No usable spectrum",energy_fraction=fraction,
         joint_surface=surface,joint_method=label,cubic_backend=cubic_backend,joint_reuse=reuse,
-        early_local=early_local,adaptive_order=adaptive_order,
+        early_local=early_local,adaptive_order=adaptive_order,smoothing=smoothing if smooth else None,
         local_min_stage=local_min_stage if local and not smooth else None,
         accelerated_final=field,scan_order=order,order_scope=scope,
         scan_center=origin,turn_spacing=spacing,order_name=SCAN_ORDER_NAMES[order],model=model)
@@ -2814,9 +2949,7 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
     centers = np.empty((0,2),dtype=int)
     clock = dict(phase=0., fit=0., predict=0., selection=0., acquisition=0.)
     phase_correction = check_phase_option(phase_correction)
-    controlled = BUDGET_CONTROL if budget_control is None else budget_control
-    if not isinstance(controlled, bool):
-        raise ValueError("budget_control must be True or False")
+    controlled = _resolve_budget_control(budget_control)
     if controlled:
         if not (0.5 <= MIN_AVOIDANCE <= TARGET_AVOIDANCE < 1 and 0 <= PROBE_RESERVE < 1
                 and INITIAL_LIMIT >= 9 and 0 < fraction <= 1 and PATIENCE >= 1):
@@ -2830,7 +2963,7 @@ def run_adaptive_stages(shape, mode, base_stride, var_threshold, acquire, *, on_
     threshold_policy = check_policy(threshold_policy,dynamic_rate,target_ratio)
     clock["calibration"] = clock["feedback"] = 0.
 
-    scan_center, turn_spacing = _check_route(grid, scan_order, order_scope, scan_center, turn_spacing)
+    scan_order, scan_center, turn_spacing = _check_route(grid, scan_order, order_scope, scan_center, turn_spacing)
     slot_mask = _cell_center_mask(grid, base_stride, center_check) if order_scope == "centers" else None
     visit_coords = np.empty((0, 2), dtype=int)
     mask = np.zeros(shape, dtype=bool)
@@ -3375,6 +3508,16 @@ def scan_summary(result):
     """Store input-grid kx, ky, k and ratios in final_grid. Retain the reference grid metrics for comparison."""
     if result["status"] != "complete":
         raise ValueError("Measurement avoidance is available only after the scan has finished.")
+    if result.get("raster_scan"):
+        keys = ("option", "scan_mode", "scan_order", "order_name", "turn_spacing", "route_s",
+                "n_measured", "fresh_reads", "avoidance_pct", "acquisition_s",
+                "independent_reference", "rmse_final_grid", "nrmse_final")
+        row = {key: result[key] for key in keys if key in result}
+        row.update(method=SCAN_ORDER_KEYS[result["scan_order"]], value_type=result["mode"],
+                   scan_center_x=result["scan_center"][0], scan_center_y=result["scan_center"][1],
+                   ny=result["grid"].ny, nx=result["grid"].nx,
+                   seconds_per_point=result["acquisition_s"]/result["n_measured"])
+        return row
     keys = ("has_ground_truth", "mode", "source", "shape", "final_grid",
             "x_range", "y_range", "spacing", "lengths", "energy_fraction",
             "oversampling_factor", "f_max", "frequency_note", "grid_k10", "n_total", "n_measured",
@@ -3382,7 +3525,7 @@ def scan_summary(result):
     summary = {key: result[key] for key in keys}
     summary.update(audit=result.get("audit"),stop_reason=result.get("stop_reason"))
     summary["k"] = summary["oversampling_factor"]
-    for key in ("early_local","adaptive_order","local_min_stage",
+    for key in ("early_local","adaptive_order","local_min_stage","smoothing",
                 "n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
                 "f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
                 "fmax_check_ratio", "fmax_pilot_n", "fmax_change_pct", "fmax_status", "fmax_checkpoint",
@@ -4053,7 +4196,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                   regression_model, rbf_configs, center_check, threshold_cost, roughness_guard,
                   threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
                   function_name=None, truth_reader=None, budget_control=None, fmax_refit=0, compare_refit=False, fmax_mode=0, fmax_budget=2048,
-                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, detail_analysis=None):
+                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, detail_analysis=None, smoothing=None):
     known = scan_mode == 1
     function_name = function_name or FUNCTION_NAMES[option]
     independent = known and truth_reader is not None
@@ -4092,23 +4235,23 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
     # Both modes use only observed values for training, candidate selection and frequency estimation.
     read_log = getattr(reader, "_scan_reads", None)
     offset = 0 if read_log is None else len(read_log)
-    # The pilot, two line scans, initial tensor and checks must fit the prior budget.
-    controlled = BUDGET_CONTROL if budget_control is None else budget_control
-    joint = (JOINT_CONTROL and EARLY_STOPPING and controlled and fmax_mode==2 and fmax_budget>=48
+    # Disabling the cumulative cap must not switch the acquisition algorithm.
+    controlled = _resolve_budget_control(budget_control)
+    joint = (JOINT_CONTROL and EARLY_STOPPING and fmax_mode==2 and fmax_budget>=48
              and base_stride is None and var_threshold=="auto" and center_check and center_mode==2
              and threshold_policy==2 and INITIAL_LIMIT>=81 and min(grid.shape)>=41
-             and (1-TARGET_AVOIDANCE)*np.prod(np.ceil((np.array(grid.shape)-1)/2)+1)>=600)
+             and (not controlled or _joint_prior_limit(grid)>=600))
     if joint:
         scan = _joint_sample(grid,value_type,acquire,regression_model,phase_correction,rbf_configs,
                              energy_fraction,scan_order,order_scope,scan_center,turn_spacing,fmax_budget,report,
-                             detail_analysis=detail_analysis)
+                             detail_analysis=detail_analysis, smoothing=smoothing, budget_control=controlled)
         scan["joint_spectrum"] = scan["history"][-1]["mu_map"]
         _joint_detail(scan,regression_model,rbf_configs,known and value_type=="complex",
                       center_mode,threshold_policy,dynamic_rate,target_ratio,fmax_budget)
     else:
         scan = run_adaptive_stages(grid, value_type, base_stride, var_threshold, acquire,
                                    scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
-                                   budget_control=budget_control, fraction=energy_fraction, probe_reserve=fmax_budget if fmax_mode==2 else 0,
+                                   budget_control=controlled, fraction=energy_fraction, probe_reserve=fmax_budget if fmax_mode==2 else 0,
                                    on_stage=report, detail_analysis=detail_analysis,
                                    return_members=known and value_type == "complex",
                                    phase_correction=phase_correction, regression_model=regression_model,
@@ -4180,7 +4323,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False, _sources=None,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-                 fmax_refit=0, _compare_refit=False, budget_control=None, detail_analysis=None):
+                 fmax_refit=0, _compare_refit=False, budget_control=None, detail_analysis=None, smoothing=None):
     """Run validation (1) or measurement only (2). Return a mapping from function IDs to results.
 
     Set var_threshold="auto" to calibrate from initial readings, or supply a numeric initial threshold.
@@ -4227,6 +4370,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                          fmax_refit=fmax_refit,compare_refit=_compare_refit,budget_control=budget_control,
                          fmax_mode=fmax_mode, fmax_budget=fmax_budget,
                          function_name=_sources[n][2], truth_reader=_sources[n][3], detail_analysis=detail_analysis,
+                         smoothing=smoothing,
                          scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing)
         for n in options
     }
@@ -4270,7 +4414,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-               fmax_refit=0,budget_control=None,detail_analysis=None):
+               fmax_refit=0,budget_control=None,detail_analysis=None,smoothing=None):
     """Return runs[model ID][function ID]. Select both models (0), KNN (1) or RBF (2)."""
     choice = check_regressor(regression_model, allow_both=True)
     models = (1,2) if choice==0 else (choice,)
@@ -4284,7 +4428,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
     runs = {}
     for model in models:
         runs[model] = run_selected(scan_mode, numbers, value_type, grid.shape,
-            detail_analysis=detail_analysis, scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
+            smoothing=smoothing, detail_analysis=detail_analysis, scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
             x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,regression_scaling=grid.regression_scaling,
             budget_control=budget_control,fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
             var_threshold=var_threshold,energy_fraction=energy_fraction,settings=settings,
@@ -4376,7 +4520,8 @@ def stage_rows(cases):
             for num,r in group.items():
                 for h in r["history"]:
                     record=dict(option=num, function=r["function_name"], model=r["model_name"],
-                                regression_scaling=r["regression_scaling"],
+                                regression_scaling=r["regression_scaling"], budget_control=r["controlled"],
+                                smoothing=r.get("smoothing") if h.get("noise_rms") is not None else None,
                                 scan_order=r["scan_order"], order_scope=r["order_scope"], pilot_count=h["pilot_count"],
                                 pilot_spacing=h["pilot_spacing"], batch_spacing=h["batch_spacing"],
                                 center=r["center_name"],rbf_bank=r["center_info"]["bank"],policy=r["policy_name"],stage=h["stage"],new=h["new_measured"],
@@ -4411,7 +4556,7 @@ def comparison_rows(runs):
             def pct(key):
                 return 100*cal[key] if cal[key] is not None else None
             row = dict(option=number, function=s["function_name"], model=s["model_name"],
-                       regression_scaling=s["regression_scaling"],
+                       regression_scaling=s["regression_scaling"],smoothing=s.get("smoothing"),
                        scan_order=s["scan_order"],order_scope=s["order_scope"],fresh_reads=s["fresh_reads"],
                        scan_center_x=s["scan_center"][0],scan_center_y=s["scan_center"][1],
                        turn_spacing=s["turn_spacing"],
@@ -4500,6 +4645,8 @@ def _save_arrays(item, path):
     """Save readings and grid coordinates. Omit reference entries when ground truth is unavailable."""
     arrays = {name:item[name] for name in ("mask","measured","coords","coords_xy","stages",
                                           "prediction","reconstruction","variance")}
+    arrays["budget_control"] = item["controlled"]
+    arrays["budget_limit"] = item["budget"] if item["controlled"] else np.nan
     arrays["refit_s"]=item["timing"]["refit"]
     for k in ("fmax_refit","refit_kind","n_train_final","n_fit","n_fmax_extra","fmax_mode","fmax_budget","fmax_limit","fmax_status","fmax_pilot_n",
               "fmax_check_ratio","fmax_change_pct","f_max_before","fmax_checkpoint"):
@@ -4510,6 +4657,8 @@ def _save_arrays(item, path):
     if item["has_ground_truth"]:
         for key in ("f_max_truth","f_max_delta","f_max_relative_error_pct"):
             arrays[key]=np.nan if item[key] is None else item[key]
+    if item.get("smoothing") is not None:
+        arrays["smoothing"] = item["smoothing"]
     arrays["accelerated_final"] = item["accelerated_final"]
     if item["accelerated_k10"] is not None:
         arrays["accelerated_k10"] = item["accelerated_k10"]
@@ -4540,6 +4689,107 @@ def _save_arrays(item, path):
     np.savez_compressed(path,**arrays)
 
 
+def _read_full_grid(grid, reader, number, value_type, coords):
+    """Visit the requested coordinates once and store each reading at its spatial index."""
+    measured = np.empty(grid.shape, dtype=complex if value_type == "complex" else float)
+    start = perf_counter()
+    for row, col in coords:
+        x, y = float(grid.x[col]), float(grid.y[row])
+        value = reader(x, y)
+        if not np.isfinite(value):
+            raise ValueError(f"Function {number} returned a nonfinite reading at (x={x}, y={y}).")
+        measured[row, col] = value
+    return measured, perf_counter() - start
+
+
+def _run_full_grid(grids, plans, value_type, *, scan_order, scan_center, turn_spacing,
+                   csv_path, stage_csv_path, data_dir, verbose):
+    """Acquire every point of each grid in Stage 1, independent of the visit order."""
+    if csv_path and stage_csv_path and Path(csv_path).resolve() == Path(stage_csv_path).resolve():
+        raise ValueError("Use separate paths for the full-grid summary and acquisition log.")
+    order = _scan_order_code(scan_order, full_grid=True)
+    path_key = SCAN_ORDER_KEYS[order]
+    order_name = SCAN_ORDER_NAMES[order]
+    routes = {n: _check_route(g, order, "all", scan_center, turn_spacing) for n, g in grids.items()}
+    results = {mode: {} for mode in plans}
+    comparison, passes = [], []
+    for number, grid in grids.items():
+        modes = [mode for mode in plans if number in plans[mode]]
+        reader, antenna, name, _ = plans[modes[0]][number]
+        if verbose:
+            print(f"Stage 1 · {order_name} · {number} · {name} · {grid.ny} rows × {grid.nx} columns", flush=True)
+        _, center, spacing = routes[number]
+        start = perf_counter()
+        # np.indices already gives the exact row-major raster, so it requires no sorting.
+        coords = np.indices(grid.shape, dtype=np.int32).reshape(2, -1).T
+        if order in (1, 2):
+            perm, spacing = _route_indices(grid, coords, order, center, spacing)
+            coords = coords[perm]
+        route_s = perf_counter() - start
+        measured, elapsed = _read_full_grid(grid, reader, number, value_type, coords)
+        count = measured.size
+        passes.append(dict(option=number, method=path_key, scan_order=order, stage=1,
+                           new_measured=count, cum_measured=count, skipped=0,
+                           route_s=route_s, acquisition_s=elapsed))
+        # The two reporting modes can share a single physical acquisition.
+        measured.setflags(write=False)
+        coords_xy = grid.xy(coords)
+        mask = np.ones(grid.shape, dtype=bool)
+        for mode in modes:
+            fresh = count if mode == modes[0] else 0
+            item = dict(raster_scan=True, status="complete", scan_mode=mode, option=number,
+                        function_name=name, mode=value_type, antenna=antenna, grid=grid,
+                        shape=grid.shape, x_range=grid.x_range, y_range=grid.y_range,
+                        scan_order=order, order_name=order_name, order_scope="all",
+                        scan_center=center, turn_spacing=spacing, route_s=route_s,
+                        measured=measured, mask=mask,
+                        coords=coords, coords_xy=coords_xy, sensor_coords_xy=coords_xy[:fresh],
+                        n_total=count, n_measured=count, fresh_reads=fresh, n_avoided=0,
+                        measurement_ratio=1.0, avoidance_ratio=0.0, avoidance_pct=0.0,
+                        acquisition_s=elapsed, has_ground_truth=mode == 1)
+            if mode == 1:
+                reference = plans[mode][number][3]
+                item["independent_reference"] = reference is not None
+                # The fully sampled simulation is the reference. Never reread the source.
+                item["ground_truth"] = measured if reference is None else _fill_reference(item, reference, independent=True)
+                if reference is not None:
+                    item["rmse_final_grid"] = _rmse(measured, item["ground_truth"])
+                    item["nrmse_final"] = _relative_error(measured, item["ground_truth"])
+            results[mode][number] = item
+            row = scan_summary(item)
+            row["measured"] = row.pop("n_measured")
+            comparison.append(row)
+            if data_dir:
+                dest = Path(data_dir)
+                dest.mkdir(parents=True, exist_ok=True)
+                arrays = {key: item[key] for key in ("measured", "mask", "coords", "coords_xy",
+                          "sensor_coords_xy", "ground_truth", "independent_reference") if key in item}
+                path = dest / f"{path_key}_mode{mode}_function{number}_{value_type}.npz"
+                np.savez_compressed(path, **arrays, x=grid.x, y=grid.y, scan_order=path_key,
+                                    scan_order_code=order, scan_center=center,
+                                    turn_spacing=spacing if spacing is not None else np.nan,
+                                    n_measured=count, route_s=route_s, acquisition_s=elapsed)
+    for path, rows in ((csv_path, comparison), (stage_csv_path, passes)):
+        if path:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            save_comparison(rows, path)
+    return dict(raster_scan=True, raster_results=results, comparison=comparison, stage_log=passes,
+                progress=passes, experiments={}, refit_comparison=[], mode_checks=[],
+                plan={mode: list(sources) for mode, sources in plans.items()})
+
+
+def print_raster_summary(report):
+    """Count acquisition time once even when both reporting modes are requested."""
+    for row in report["comparison"]:
+        if row["fresh_reads"]:
+            print(f"Stage 1/1 · {row['order_name']} · {row['option']} · {row['ny']} × {row['nx']}"
+                  f" · {row['measured']:,} readings · 0% skipped · route {row['route_s']:.6f} s"
+                  f" · acquisition {row['acquisition_s']:.6f} s · {1e3*row['seconds_per_point']:.6g} ms/point")
+        if row.get("independent_reference"):
+            error = row["nrmse_final"]
+            print("  Independent reference · NRMSE", "undefined" if error is None else f"{error:.6%}")
+
+
 def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             regression_model=0, center_mode=2, threshold_policy=2, center_check=True,
             pilot_fraction=.25, rbf_pilot_tuning=True, phase_correction=4,
@@ -4547,29 +4797,43 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             threshold_cost=2., roughness_guard=3., rbf_configs=None,
             x_range=None, y_range=None, f_prior=None, regression_scaling=None, settings=None, energy_fraction=.99,
             custom_function=None, device_function=None, compute_k10=True,
-            function_modes=None, functions=None,
+            function_modes=None, functions=None, raster_scan=False,
             scan_order=0, order_scope="all", scan_center=None, turn_spacing=None,
             verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=None, fmax_budget=2048,
-            fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None, detail_analysis=None):
+            fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None, detail_analysis=None, smoothing=None):
     """Run both modes where possible (0), validation (1) or measurement only (2).
 
+    Set scan_order to "rings" (1), "spiral" (2) or "raster" (3). Order 0 keeps the
+    original adaptive ordering. Adaptive scans reorder only within each acquisition batch.
+    With raster_scan=True, read every input point in Stage 1 using the chosen path
+    (raster for order 0). Both reporting modes share one acquisition. No models are fitted.
+    Use report["raster_results"][mode][function]["measured"] for the raw spatial array.
+    With the standard adaptive settings, budget_control=False removes the overall measurement
+    cap. Joint Scan still uses its pilot, verification batches and convergence rules.
+    Set smoothing to "qr", "svd" or "direct_svd" to override JOINT_SMOOTHING for the noise branch.
     Set detail_analysis=True to compute image changes, or leave it unset to follow DETAIL_ANALYSIS.
     Override the mode per function with function_modes={1:1, 2:2, 3:0}.
     functions={101: formula, 102: {"measure": sensor}, 103: {"measure": obs, "truth": ref}}
     Find each result in experiments[mode][center][policy][model][function].
     """
+    if not isinstance(raster_scan, bool):
+        raise ValueError("Set RASTER_SCAN to True or False.")
     preset = isinstance(shape,str) and shape=="k20"
-    if fmax_mode is None:
-        fmax_mode = FMAX_MODE
     numbers = selected_options(option,functions)
-    manual = None if preset else resolve_grid_shape(shape)
+    manual = None if preset else resolve_grid_shape(shape, min_points=2 if raster_scan else 3)
     x_range, y_range = _scan_ranges(x_range, y_range)
     grids = {n: input_grid(n, value_type, "k20" if preset else manual,
                            x_range=x_range, y_range=y_range, f_prior=f_prior,
-                           regression_scaling=regression_scaling) for n in numbers}
+                           regression_scaling=regression_scaling, raster_scan=raster_scan) for n in numbers}
     plans = _plan_sources(scan_mode, option, function_modes, functions,
                           grids, value_type,
-                          settings, custom_function, device_function)
+                          settings, custom_function, device_function, raster_scan=raster_scan)
+    if raster_scan:
+        return _run_full_grid(grids, plans, value_type, scan_order=scan_order, scan_center=scan_center,
+                              turn_spacing=turn_spacing, csv_path=csv_path, stage_csv_path=stage_csv_path,
+                              data_dir=data_dir, verbose=verbose)
+    if fmax_mode is None:
+        fmax_mode = FMAX_MODE
     _check_refit(fmax_refit,compare_refit)
     paths=[Path(p).resolve() for p in (csv_path,stage_csv_path,refit_csv_path) if p]
     if len(paths)!=len(set(paths)):
@@ -4598,7 +4862,7 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
                     settings=settings,energy_fraction=energy_fraction,_sources=sources,
                     fmax_mode=fmax_mode,fmax_budget=fmax_budget,
                     fmax_refit=fmax_refit,_compare_refit=compare_refit,budget_control=budget_control,
-                    compute_k10=compute_k10, detail_analysis=detail_analysis)
+                    compute_k10=compute_k10, detail_analysis=detail_analysis, smoothing=smoothing)
                 for c,policies in part.items():
                     for p,models in policies.items():
                         target = group.setdefault(c,{}).setdefault(p,{})
@@ -4657,7 +4921,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
 
 def run_configured(**overrides):
     """Use the top-level settings with any overrides applied to this run only."""
-    configuration=dict(scan_mode=SCAN_MODE,option=OPTION,function_modes=FUNCTION_MODES,functions=FUNCTIONS,
+    configuration=dict(scan_mode=SCAN_MODE,raster_scan=RASTER_SCAN,option=OPTION,
+        function_modes=FUNCTION_MODES,functions=FUNCTIONS,
         value_type=VALUE_TYPE,shape=GRID_SHAPE,
         scan_order=SCAN_ORDER, order_scope=ORDER_SCOPE, scan_center=SCAN_CENTER, turn_spacing=TURN_SPACING,
         regression_model=REGRESSION_MODEL,regression_scaling=REGRESSION_SCALING,
@@ -4668,9 +4933,9 @@ def run_configured(**overrides):
         center_check=CENTER_CHECK,pilot_fraction=PILOT_FRACTION,rbf_pilot_tuning=RBF_PILOT_TUNING,
         fmax_refit=FMAX_REFIT,compare_refit=COMPARE_REFIT,refit_csv_path=REFIT_CSV_PATH,
         energy_fraction=ENERGY_FRACTION,fmax_mode=FMAX_MODE,fmax_budget=FMAX_BUDGET,
-        settings=antenna_settings(),custom_function=CUSTOM_FUNCTION,device_function=DEVICE_FUNCTION,
+        budget_control=BUDGET_CONTROL,settings=antenna_settings(),custom_function=CUSTOM_FUNCTION,device_function=DEVICE_FUNCTION,
         compute_k10=PREDICT_K10,verbose=VERBOSE,csv_path=CSV_PATH,stage_csv_path=STAGE_CSV_PATH,
-        data_dir=DATA_DIR,detail_analysis=DETAIL_ANALYSIS)
+        data_dir=DATA_DIR,detail_analysis=DETAIL_ANALYSIS,smoothing=JOINT_SMOOTHING)
     configuration.update(overrides)
     if configuration["custom_function"] is example_function and configuration["value_type"] != VALUE_TYPE:
         configuration["custom_function"] = None
@@ -4720,7 +4985,7 @@ def benchmark_summary(rows):
 
 
 def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, regression_scaling=None,
-                         detail_analysis=None):
+                         detail_analysis=None, smoothing=None, budget_control=None):
     """Repeat the accelerated scan with both regressors, omitting unused raw ensemble maps."""
     _check_benchmark_id(n)
     grid = input_grid(n, mode, x_range=x_range, y_range=y_range, f_prior=f_prior,
@@ -4731,7 +4996,8 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
         def acquire(stage,rc):
             return read(*grid.xy(rc).T)
         scan = _joint_sample(grid,mode,acquire,model,4,RBF_MEMBERS,.99,
-                             0,"all",None,None,2048,detail_analysis=detail_analysis)
+                             0,"all",None,None,2048,detail_analysis=detail_analysis,smoothing=smoothing,
+                             budget_control=budget_control)
         count = scan["n_measured"]
         if count!=scan["mask"].sum() or count!=len(np.unique(scan["coords"],axis=0)):
             raise RuntimeError("Measurement count mismatch")
@@ -4751,7 +5017,7 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
         key = dict(option=n, model=MODEL_NAMES[model], value_type=mode,regression_scaling=grid.regression_scaling,
                    x0=grid.x[0],x1=grid.x[-1],y0=grid.y[0],y1=grid.y[-1],dx=grid.dx,dy=grid.dy,
                    early_local=scan["early_local"], adaptive_order=scan["adaptive_order"],
-                   cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"])
+                   cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"], smoothing=scan["smoothing"])
         row = dict(**key,ny=grid.ny,nx=grid.nx,k10_ny=target.ny,k10_nx=target.nx,
                    measured=count,avoidance_pct=100*scan["avoidance_ratio"],
                    stages=len(scan["history"]),local_min_stage=scan["local_min_stage"],
@@ -4760,6 +5026,7 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
         result.append(row)
         for h in scan["history"]:
             stages.append(dict(**key,stage=h["stage"],method=h["method"],measured=h["cum_measured"],
+                               budget_control=scan["controlled"],budget_limit=h["budget"],
                                working_ny=h["working_shape"][0],working_nx=h["working_shape"][1],
                                new=h["new_measured"],checked=h["checked"],transfer_degree=h.get("transfer_degree"),
                                transfer_n=h.get("transfer_n",0),
@@ -4771,11 +5038,39 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
     return result,stages
 
 
+def _smoothing_map_times(scan, shape, orders):
+    """Replay the stage 3 fit and one output map per method without any new readings."""
+    grid = scan["grid"]
+    nodes = [_nodes(n, k) for n, k in zip(grid.shape, scan["history"][2]["working_shape"])]
+    values = scan["measured"][np.ix_(*nodes)]
+    axes = grid.unit_axes(nodes)
+    backend = _stage_cubic_backend(scan["cubic_backend"], 3)
+    times = {method: [] for method in orders[0]}
+    for order in orders:
+        for method in order:
+            start = perf_counter()
+            surface, _ = _smooth_surface(axes, values, smoothing=method, cubic_backend=backend)
+            field = surface(shape)
+            times[method].append(1000 * (perf_counter() - start))
+            del surface, field
+    return {method: float(np.median(samples)) for method, samples in times.items()}
+
+
 def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None, y_range=None, f_prior=None,
-                    regression_scaling=None):
-    """Simulate independent 40 dB readings. Clean targets never enter acquisition."""
+                    regression_scaling=None, smoothing=None, budget_control=None):
+    """Simulate 40 dB readings. Use smoothing="all" to compare methods on identical noisy fields.
+
+    The controller sees only the requested samples. The common k=10 reference is for scoring.
+    Processing time includes the joint controller and output map, excluding reader calls and scoring.
+    The comparison also times the fit and one output map separately on the same smoothing grid.
+    """
+    from itertools import permutations
     if number not in range(6,13):
         raise ValueError("The noise suite covers electric fields 6 through 12.")
+    if not _integer(trials) or trials < 1:
+        raise ValueError("Set trials to a positive integer.")
+    methods = SMOOTHING_METHODS if smoothing == "all" else (_resolve_smoothing(smoothing),)
+    orders = tuple(permutations(methods))
     grid = input_grid(number, "complex", x_range=x_range, y_range=y_range, f_prior=f_prior,
                       regression_scaling=regression_scaling)
     read,_ = make_reader(grid,number,"complex",settings=antenna_settings())
@@ -4791,32 +5086,75 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
         seed = seed_base+10*number+trial
         rng = np.random.default_rng(seed)
         obs = clean+.01*scale/np.sqrt(2)*(rng.standard_normal(grid.shape)+1j*rng.standard_normal(grid.shape))
+
         def acquire(stage,rc):
             return obs[tuple(rc.T)]
-        scan = _joint_sample(grid,"complex",acquire,model,4,RBF_MEMBERS,.99,0,"all",None,None,2048)
-        pred = scan["joint_surface"](shape)
-        valid = (abs(pred)>0)&(abs(truth)>0)
-        count = scan["n_measured"]
-        avoidance = 100*(1-count/target["total"])
-        estimated = 100*scan["avoidance_ratio"]
-        error = 100*_relative_error(pred,truth)
-        last = scan["history"][-1]
-        rows.append(dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
-                         regression_scaling=grid.regression_scaling,
-                         error=error,amp=_rmse(abs(pred),abs(truth)),
-                         phase=np.sqrt(np.mean(np.angle(pred[valid]*truth[valid].conj())**2)),
-                         early_local=scan["early_local"],adaptive_order=scan["adaptive_order"],
-                         stages=last["stage"],method=scan["joint_method"],check=last["check_nrmse"],
-                         corrected=last["corrected_check"],sigma=last["noise_rms"],
-                         stop=scan["stop_reason"],freq=scan["f_max"],seed=seed,reference_f=reference_f,
-                         estimated_A=estimated,input_error=100*_relative_error(scan["accelerated_final"],clean),
-                         passed=bool(min(avoidance,estimated)>=50 and error<=1)))
+
+        # Rotate execution order without changing the random field or the order of reported rows.
+        order = orders[((number-6)*trials+trial-1) % len(orders)]
+        runs = {}
+        for method in order:
+            start = perf_counter()
+            scan = _joint_sample(grid,"complex",acquire,model,4,RBF_MEMBERS,.99,0,"all",None,None,2048,
+                                 smoothing=method, detail_analysis=False if len(methods)>1 else None,
+                                 budget_control=budget_control)
+            pred = scan["joint_surface"](shape)
+            processing_ms = 1000*(perf_counter()-start-scan["timing"]["acquisition"])
+            valid = (abs(pred)>0)&(abs(truth)>0)
+            count = scan["n_measured"]
+            avoidance = 100*(1-count/target["total"])
+            estimated = 100*scan["avoidance_ratio"]
+            error = 100*_relative_error(pred,truth)
+            last = scan["history"][-1]
+            row = dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
+                       budget_control=scan["controlled"],budget_limit=scan["budget"],
+                       smoothing_requested=method,smoothing=scan["smoothing"],processing_ms=processing_ms,
+                       regression_scaling=grid.regression_scaling,
+                       error=error,amp=_rmse(abs(pred),abs(truth)),
+                       amplitude_nrmse_pct=100*_relative_error(abs(pred),abs(truth)),
+                       phase=np.sqrt(np.mean(np.angle(pred[valid]*truth[valid].conj())**2)),
+                       early_local=scan["early_local"],adaptive_order=scan["adaptive_order"],
+                       stages=last["stage"],method=scan["joint_method"],check=last["check_nrmse"],
+                       corrected=last["corrected_check"],sigma=last["noise_rms"],
+                       stop=scan["stop_reason"],freq=scan["f_max"],seed=seed,reference_f=reference_f,
+                       estimated_A=estimated,input_error=100*_relative_error(scan["accelerated_final"],clean),
+                       passed=bool(min(avoidance,estimated)>=50 and error<=1))
+            runs[method] = row, scan["coords"], scan["stages"]
+        map_times = {}
+        if len(methods) > 1 and scan["smoothing"] is not None:
+            map_times = _smoothing_map_times(scan, shape, orders)
+        for method in methods:
+            row, coords, stages = runs[method]
+            if len(methods)>1:
+                row["smoothing_map_ms"] = map_times.get(method)
+                _, ref_coords, ref_stages = runs["qr"]
+                row["same_route_as_qr"] = (np.array_equal(coords,ref_coords)
+                                            and np.array_equal(stages,ref_stages))
+            rows.append(row)
+    return rows
+
+
+def compare_smoothing(trials=5, seed_base=202600, models=BENCHMARK_MODELS, **grid_options):
+    """Compare all smoothers on simulated complex fields 6–12 without accessing instruments."""
+    models = tuple(models)
+    rows = [row for model in models for number in range(6,13)
+            for row in noise_benchmark(number, trials, seed_base, model, smoothing="all", **grid_options)]
+    for model in models:
+        for method in SMOOTHING_METHODS:
+            group = [r for r in rows if r["model"] == model and r["smoothing_requested"] == method]
+            active = [r for r in group if r["smoothing"] == method]
+            print(f"{MODEL_NAMES[model]} {method}: smoothing used in {len(active)}/{len(group)} scans")
+            if active:
+                print(f"  Median k=10 NRMSE {np.median([r['error'] for r in active]):.5f}% | "
+                      f"Median fit and output map {np.median([r['smoothing_map_ms'] for r in active]):.3f} ms | "
+                      f"Median processing time {np.median([r['processing_ms'] for r in active]):.3f} ms | "
+                      f"Same route as QR {sum(r['same_route_as_qr'] for r in active)}/{len(active)}")
     return rows
 
 
 def benchmark_case(number, model, mode, shape="k20", *, x_range=None, y_range=None, f_prior=None,
                    regression_scaling=None):
-    """Compare built-in simulations only. Re-evaluate the legacy fit on the controlled k=10 grid."""
+    """Compare the two budget settings on the same input and controlled k=10 output grids."""
     _check_benchmark_id(number)
     grid = input_grid(number, mode, shape, x_range=x_range, y_range=y_range, f_prior=f_prior,
                       regression_scaling=regression_scaling)
@@ -4835,7 +5173,10 @@ def benchmark_case(number, model, mode, shape="k20", *, x_range=None, y_range=No
     spec = current["grid_k10"]
     previous = None
     if spec:
-        _, previous = predict_k10(dict(baseline,grid_k10=spec,prediction_k10=None))
+        if "joint_surface" in baseline:
+            previous = baseline["joint_surface"]((spec["ny"], spec["nx"]))
+        else:
+            _, previous = predict_k10(dict(baseline,grid_k10=spec,prediction_k10=None))
     old_final = baseline["audit"]["nrmse_final"]
     old_k10 = _relative_error(previous,current["ground_truth_k10"])
     audit = current["audit"]
@@ -4846,6 +5187,7 @@ def benchmark_case(number, model, mode, shape="k20", *, x_range=None, y_range=No
         return None if rate is None else 100*rate
     return dict(option=number,model=MODEL_NAMES[model],mode=mode,ny=shape[0],nx=shape[1],
                 regression_scaling=grid.regression_scaling,
+                baseline_stages=len(baseline["history"]),baseline_stop=baseline["stop_reason"],
                 baseline_measured=baseline["n_measured"],baseline_avoidance_pct=percent(baseline),
                 baseline_truth_avoidance_pct=baseline["audit"]["truth_avoidance_pct"],
                 measured=current["n_measured"],extra_probes=current["n_fmax_extra"],
@@ -4980,6 +5322,33 @@ def _component_label(name, antenna):
     if antenna:
         return field_label(name)
     return {"Value": "Value", "Amplitude": "Amplitude", "Phase": "Phase (rad)"}[name]
+
+
+def plot_raster(item):
+    """Display the raw measured field on its physical grid without resampling."""
+    fields = image_components(item["measured"])
+    grid = item["grid"]
+    fig, axes = plt.subplots(1, len(fields), squeeze=False, constrained_layout=True,
+                             figsize=(6 * len(fields), 5))
+    for ax, (name, values) in zip(axes.flat, fields.items()):
+        image = draw_component(ax, values, name, grid=grid)
+        bar = fig.colorbar(image, ax=ax, shrink=.8, label=_component_label(name, item["antenna"]))
+        if name == "Phase":
+            label_phase_scale(bar)
+        if item["antenna"]:
+            ax.set(xlabel="x (m)", ylabel="y (m)")
+        ax.set_title(name)
+    fig.suptitle(f"{item['order_name']} · {item['option']} · {item['function_name']} · "
+                 f"{grid.ny} × {grid.nx} · {item['n_measured']:,} readings")
+    return fig
+
+
+def raster_plots(report):
+    """Yield one measured field per function, including both components for complex data."""
+    for group in report["raster_results"].values():
+        for number, item in group.items():
+            if item["fresh_reads"] and (PLOT_OPTIONS is None or number in selected_options(PLOT_OPTIONS, FUNCTIONS)):
+                yield number, plot_raster(item)
 
 
 def show_measurement_results(result):
@@ -5510,13 +5879,20 @@ def plot_stage_progression(ground_truth, stage_history):
 def main():
     """Run with the configured defaults and apply command-line overrides."""
     import argparse
-    parser=argparse.ArgumentParser(description="Seven-stage scanning with Multi-KNN or Multi-RBF")
+    parser=argparse.ArgumentParser(description="Adaptive scanning or single-stage full-grid acquisition")
+    parser.add_argument("--raster", "--full-grid", action=argparse.BooleanOptionalAction, default=RASTER_SCAN,
+                        help="Read every point in Stage 1 using --scan-order (default raster), without adaptive processing")
     parser.add_argument("--scan-mode",type=int,choices=(0,1,2),default=SCAN_MODE,help="0 both where available, 1 validation, 2 measurement only")
-    parser.add_argument("--scan-order",type=int,choices=(0,1,2),default=SCAN_ORDER,help="0 original order, 1 concentric rings, 2 spiral")
+    parser.add_argument("--scan-order", choices=(*SCAN_ORDER_KEYS, "0", "1", "2", "3"), default=SCAN_ORDER,
+                        help="0 original order, 1 expanding rings, 2 spiral, 3 row-by-row raster")
     parser.add_argument("--order-scope",choices=("all","centers"),default=ORDER_SCOPE)
     parser.add_argument("--scan-center",nargs=2,type=float,metavar=("X","Y"),default=SCAN_CENTER)
     parser.add_argument("--turn-spacing",type=float,default=TURN_SPACING)
     parser.add_argument("--route-stage",type=int,choices=range(1,8),default=ROUTE_STAGE)
+    parser.add_argument("--compare-smoothing", action="store_true",
+                        help="Run only the 40 dB smoothing comparison on simulated complex cases 6-12")
+    parser.add_argument("--joint-smoothing", choices=SMOOTHING_METHODS, default=JOINT_SMOOTHING,
+                        help="Smoother used only when the joint controller detects noise")
     parser.add_argument("--regression-scaling", choices=("minmax","standard","isotropic"),
                         default=REGRESSION_SCALING, help="Coordinate scaling shared by Multi-KNN and Multi-RBF")
     parser.add_argument("--model",type=int,choices=(0,1,2),default=REGRESSION_MODEL,help="0 both, 1 Multi-KNN, 2 Multi-RBF")
@@ -5541,9 +5917,21 @@ def main():
                         help="Save absolute error vs. ensemble standard deviation plots for unmeasured validation points")
     parser.add_argument("--tune-rbf",action=argparse.BooleanOptionalAction,default=RBF_PILOT_TUNING)
     parser.add_argument("--output",type=Path,default=Path("results_retrain"))
-    parser.add_argument("--budget-control",action=argparse.BooleanOptionalAction,default=BUDGET_CONTROL)
+    parser.add_argument("--budget-control",action=argparse.BooleanOptionalAction,default=BUDGET_CONTROL,
+                        help="Limit cumulative readings (default on). --no-budget-control keeps Joint Scan active.")
     args=parser.parse_args()
+    if args.raster and args.compare_smoothing:
+        parser.error("--compare-smoothing requires adaptive scanning. Disable --full-grid or --raster to run it.")
     args.output.mkdir(parents=True,exist_ok=True)
+    if args.compare_smoothing:
+        models = (args.model,) if args.model else BENCHMARK_MODELS
+        rows = compare_smoothing(models=models, x_range=args.x_range, y_range=args.y_range,
+                                 f_prior=args.f_prior, regression_scaling=args.regression_scaling,
+                                 budget_control=args.budget_control)
+        path = args.output/"smoothing_40db.csv"
+        save_comparison(rows, path)
+        print("Comparison saved to", path.resolve())
+        return
     option=args.option[0] if isinstance(args.option,list) and len(args.option)==1 else args.option
     modes = dict(FUNCTION_MODES)
     try:
@@ -5560,8 +5948,10 @@ def main():
                 modes[n] = mode
     except ValueError:
         parser.error("Check function IDs and modes. Example --option 1 2 3 --function-modes 1=1 2=2 3=0")
-    report=run_configured(x_range=args.x_range,y_range=args.y_range,f_prior=args.f_prior,
-           regression_scaling=args.regression_scaling,
+    args.scan_order = _scan_order_code(args.scan_order, full_grid=args.raster)
+    prefix = SCAN_ORDER_KEYS[args.scan_order] + "_" if args.raster else ""
+    report=run_configured(raster_scan=args.raster,x_range=args.x_range,y_range=args.y_range,f_prior=args.f_prior,
+           regression_scaling=args.regression_scaling,smoothing=args.joint_smoothing,
            detail_analysis=args.detail_analysis,
            budget_control=args.budget_control,fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
            refit_csv_path=(REFIT_CSV_PATH or args.output/"refit_comparison.csv") if args.compare_refit else None,
@@ -5570,8 +5960,23 @@ def main():
            scan_order=args.scan_order,order_scope=args.order_scope,scan_center=args.scan_center,turn_spacing=args.turn_spacing,
            value_type=args.value_type,shape=args.shape if args.shape else GRID_SHAPE,center_mode=args.center_mode,
            threshold_policy=args.threshold_policy,rbf_pilot_tuning=args.tune_rbf,
-           csv_path=CSV_PATH or args.output/"comparison.csv",stage_csv_path=STAGE_CSV_PATH or args.output/"stages.csv",
+           csv_path=CSV_PATH or args.output/f"{prefix}comparison.csv",
+           stage_csv_path=STAGE_CSV_PATH or args.output/f"{prefix}stages.csv",
            data_dir=DATA_DIR or args.output/"data")
+    if args.raster:
+        print_raster_summary(report)
+        if args.plots:
+            for number, fig in raster_plots(report):
+                base = f"{prefix}function{number}_{args.value_type}"
+                fig.savefig(args.output/f"{base}.png", dpi=120, bbox_inches="tight")
+                plt.close(fig)
+                if SHOW_ROUTE:
+                    item = next(group[number] for group in report["raster_results"].values() if number in group)
+                    route = plot_scan_routes(item)
+                    route.savefig(args.output/f"{base}_routes.png", dpi=120, bbox_inches="tight")
+                    plt.close(route)
+        print("Output folder", args.output.resolve())
+        return
     save_comparison(report["progress"],args.output/"progress.csv")
     if args.detail_analysis:
         changes = [dict(scan_mode=mode, option=n, model=m, center=c, policy=p, value_type=item["mode"], **row)
@@ -5583,6 +5988,8 @@ def main():
         known = item["has_ground_truth"]
         print(f"\n{SCAN_MODES[item['scan_mode']]} · {n} · {item['model_name']} · {item['center_name']} · {item['policy_name']}")
         print("Regression scaling", item["regression_scaling"], "| x", item["x_range"], "| y", item["y_range"])
+        if item.get("smoothing") is not None:
+            print("Smoothing", item["smoothing"])
         columns = stage_change_columns(item["mode"]) if args.detail_analysis else ()
         print("Step     Measured        f_max" + "".join(f"{label:>19}" for _, label in columns)
               + ("       NRMSE" if known else ""))

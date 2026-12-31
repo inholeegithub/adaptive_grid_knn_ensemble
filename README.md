@@ -7,7 +7,7 @@ Estimate a real or complex field from a subset of points on a two-dimensional gr
 
 Both entry points can run the built-in examples without an instrument.
 
-[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [QR repeatability](#qr-repeatability-over-48-scans) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
+[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Budget control](#budget-control-over-48-scans) · [QR repeatability](#qr-repeatability-over-48-scans) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
 
 ## Quick start
 
@@ -36,6 +36,7 @@ Open `scan_7stage_retrain.ipynb`, edit the **first code cell**, then choose **Ru
 | Visit order | Concentric rings | Original order |
 | Default complex grid | 563 × 563 | 1359 × 1359 |
 | Signal | Complex | Complex |
+| Cumulative measurement cap (`BUDGET_CONTROL`) | `True` | `True` |
 | Image changes (`DETAIL_ANALYSIS`) | `False` | `False` |
 
 **Check `SCAN_MODE` before running.** The notebook and the script default to validation (`1`). The first code cell determines how the next notebook run behaves.
@@ -81,12 +82,12 @@ n_i^{\mathrm{in}}=1+\lceil 40 f_{\mathrm{prior}} L_i \rceil,\qquad
 n_i^{\mathrm{out}}=1+\lceil 20 \widehat f_{\max} L_i \rceil.
 $$
 
-The input has at least three nodes per axis. Use a fixed (ny, nx) to override automatic input sizing. A very small input or budget can select the earlier controller. The Joint Scan path requires at least 41 nodes on each axis and an initial acquisition budget of 600 or more. The dedicated joint benchmark requires these conditions as well. Use input_grid to check the shape before a large run. If length units change, convert the prior frequency to the reciprocal units. For example, 2.5 cycles/m is 0.0025 cycles/mm. The built-in electric fields always use metres.
+The input has at least three nodes per axis. Use a fixed (ny, nx) to override automatic input sizing. Joint Scan requires at least 41 nodes per axis. With `BUDGET_CONTROL = True`, it also requires an initial allowance of at least 600 readings. If these conditions fail, the regular scan can select the earlier controller and the dedicated Joint Scan benchmark reports an error. Use `input_grid` to check the shape before a large run. If length units change, convert the prior frequency to the reciprocal units. For example, 2.5 cycles/m is 0.0025 cycles/mm. The built-in electric fields always use metres.
 
 - Cases 1–5 define patterns relative to the scan window. Cases 6–12 and instrument callbacks use physical coordinates. Moving the observation window changes the measured antenna field. To express the same scene relative to a new origin, translate the source centres and any explicit scan centre by the same offset.
 - `ScanGrid.to_unit(x, y)` and `ScanGrid.from_unit(u, v)` map between physical and fractional coordinates. `ScanGrid.unit_rc` maps indices to (v, u). Joint Scan uses these fractional coordinates for interpolation. The regressors use the transform selected below.
 - The phase reference retains physical aspect ratio. Probe routing and nearest-sample coverage distances remain in physical coordinates. The 2D FFT uses the measured spacings dx and dy. Fourth-derivative scores account for both spacings before percentile normalization. The joint controller uses local differences from a smoothed field for refinement. The fourth derivative is a diagnostic in this controller.
-- The rectangular pilot respects INITIAL_LIMIT. Local refinement starts with a grid proportional to the physical spans, reserving at least 40% of the remaining point budget for later checks and refinement. Each axis can stop growing independently at its available resolution. The smoothing grid and Fourier basis also follow the two spans.
+- The rectangular pilot respects `INITIAL_LIMIT`. Local refinement starts with a grid proportional to the physical spans. With the cap enabled, it reserves at least 40% of the remaining allowance for later checks and refinement. Each axis can stop growing independently at its available resolution. The smoothing grid and Fourier basis also follow the two spans.
 - Physical axes, (x, y) readings, unit-square coordinates (coords_uv), array indices (coords), and the output axes x_k10 and y_k10 are saved in the NPZ files when available. Image axes use the specified physical limits and equal length scales even when the array has a different aspect ratio. The first row is at the minimum y coordinate, at the top of the image.
 - The joint, noise and comparison benchmarks inherit the configured physical ranges. Run with the default unit square and F_PRIOR unset to reproduce the paper's geometry. A successful error check on held-out measurements does not guarantee a particular full-grid NRMSE.
 
@@ -147,6 +148,26 @@ In each CSV, `output_delta_pct` measures the relative difference between the two
 **Validation** uses the reference after acquisition and model selection. **Measurement only** reads selected points and produces predictions without requesting ground truth. Reference-based RMSE and error maps are unavailable in this mode. Initial cross-validation and errors at newly measured points can still guide the scan.
 
 Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 without a reference. These overrides take priority over `SCAN_MODE`. Clear them with `FUNCTION_MODES = {}` when switching all functions together.
+
+### Control the number of measurements
+
+`BUDGET_CONTROL` now controls only the cumulative reading cap in Joint Scan. Both settings keep adaptive point selection, frequency and prediction-error checks, early stopping and the seven-stage maximum. They apply in validation and measurement-only modes.
+
+| Setting | Effect on acquisition |
+|---|---|
+| `True` (default) | Limit readings to a fraction of the estimated `k=10` uniform grid size. With `TARGET_AVOIDANCE = 0.60`, the fraction is 40%. The controller can shrink a refinement grid or stop if the next batch would exceed the allowance. |
+| `False` | Keep Joint Scan active and remove the cumulative cap. Refinement can continue while the grid has available points and the convergence and stage rules permit it. |
+
+To estimate the initial `k=10` grid size, Joint Scan halves the number of input intervals along each axis, rounds up and adds one node per axis. From stage 3 onward the controller takes the smaller of the initial allowance and the allowance based on the current frequency estimate. Both settings use this nominal value to size check batches. The pilot limit (`INITIAL_LIMIT`) and the separate limit on verification probes (`FMAX_BUDGET`) remain in effect.
+
+Set `BUDGET_CONTROL = False` in the notebook, pass `budget_control=False` to `run_configured`, or use `--no-budget-control` on the command line. For a separate full-grid acquisition in stage 1, use `RASTER_SCAN = True` or `--full-grid`.
+
+```bash
+python scan_7stage_retrain.py --option 5 --value-type complex --model 2 --shape 101 125 --budget-control --no-plots --no-compare-refit --output capped
+python scan_7stage_retrain.py --option 5 --value-type complex --model 2 --shape 101 125 --no-budget-control --no-plots --no-compare-refit --output uncapped
+```
+
+The [48-scan comparison](#budget-control-over-48-scans) also explains how to compare errors when the two runs produce different output grids.
 
 ### Function IDs
 
@@ -228,6 +249,28 @@ python -m unittest -v test_budget test_benchmarks test_ranges
 ```
 
 For the default scan in the notebook, set `RUN_BENCHMARK = True` in the last cell. The 12 built-in cases, two field types and two pilot ensembles give 48 scans. The notebook saves `joint_k20_run.csv`, `joint_stages_run.csv` and `joint_summary_run.csv`. The first two files include the active local policy. The stage file also gives the new and cumulative readings, transfer degree and counts of selection and stopping probes. The official benchmark excludes user functions and instruments.
+
+### Budget control over 48 scans
+
+The comparison covered Cases 1–12 with real and complex fields and both ensembles, giving **48 scans per setting and 96 independent scans in total**. The benchmark used the unit square, the case-specific `k=20` input grids, original visit order and no added noise. Each scan chose its own measurements. The reference was used only for scoring.
+
+**All 48 pairs had the same stopping stage, measurement count, coordinates and visit order.** The cap never constrained these scans. Every scan met the 1% NRMSE target on both output grids. The stage ranges and maximum output errors below apply to both settings at the displayed precision. Each field and ensemble combination covers 12 cases.
+
+| Field | Ensemble | Stopping stages | Readings, `True` | Readings, `False` | Max NRMSE, k=5 | Max NRMSE, k=10 |
+|---|---|---:|---:|---:|---:|---:|
+| Real | Multi-KNN | 3–6 | 21,432 | 21,432 | 0.893326% | 0.890263% |
+| Real | Multi-RBF | 3–6 | 21,433 | 21,433 | 0.893088% | 0.889982% |
+| Complex | Multi-KNN | 3–7 | 22,205 | 22,205 | 0.911058% | 0.912590% |
+| Complex | Multi-RBF | 3–7 | 22,208 | 22,208 | 0.911052% | 0.912587% |
+| **All 48** | | **3–7** | **87,278** | **87,278** | **0.911058%** | **0.912590%** |
+
+The largest absolute NRMSE differences were 9.59 × 10⁻⁹ percentage points at `k=5` and 7.31 × 10⁻⁹ at `k=10`, both for real Case 7 with Multi-KNN. [Repeated runs of Case 7](results_budget_control/case7_repeat.csv) showed that simulated readings can vary slightly even with a fixed setting. In a [second comparison using identical readings at shared coordinates](results_budget_control/shared_readings.csv), the NRMSE values matched exactly in all 48 pairs on both grids.
+
+**When the cap matters.** Complex Case 5 with Multi-RBF took 2,864 readings in five stages under both settings on the default 563 × 563 input. In a [separate 101 × 125 input test](results_budget_control/case5_tight_grid.csv), the capped scan stopped at stage 4 with 1,245 of 1,285 readings used. Only 40 remained and the next refinement required at least 80. The uncapped scan converged at stage 5 with 2,642 readings. The two native output grids differed, so both reconstructions were scored on the capped run's 271 × 271 grid. NRMSE fell from **1.977879%** to **0.484646%**. This extra test is excluded from the totals above.
+
+To repeat the common-grid check in Python, call `scan.benchmark_case(5, 2, "complex", shape=(101, 125))` after importing `scan_7stage_retrain as scan`. Multiply `nrmse_k10` (capped) and `baseline_same_k10` (uncapped) by 100 to obtain percentages.
+
+See the [per-case comparison](results_budget_control/comparison.csv) and [404 stage records](results_budget_control/stages.csv). To filter the results by case, field or ensemble, open the [HTML report](results_budget_control/report.html) locally. In these comparison files, `_pct` denotes percentages and `_pp` denotes differences in percentage points (`False` minus `True`).
 
 ### QR repeatability over 48 scans
 
@@ -352,7 +395,7 @@ python results_ground_truth_check/reproduce/collect.py rerun/ground_truth
 | 1 | Cubic interpolation from existing readings | Refit using all readings and the original model settings |
 | 2 | Check cubic interpolation at new locations and refine if needed | Use an adaptive Multi-RBF refit when eligible, otherwise use option 1 |
 
-With `FMAX_MODE = 2`, the program checks up to 128 new locations. A weighted relative error above 5% triggers further sampling in high-contrast regions and coverage gaps. The total number of probes per configuration, including the initial checks, cannot exceed the smallest of `FMAX_BUDGET` (2,048 by default), `ceil(0.01 × ny × nx)` and the remaining unmeasured points.
+Joint Scan uses `FMAX_MODE = 2` and checks fresh points within its stages, subject to `FMAX_BUDGET` (2,048 by default) under both budget settings. With `FMAX_MODE = 2`, the earlier controller initially checks up to 128 new locations. A weighted relative error above 5% triggers further sampling in high-contrast regions and coverage gaps. For that controller, the total number of probes per configuration, including the initial checks, cannot exceed the smallest of `FMAX_BUDGET`, `ceil(0.01 × ny × nx)` and the remaining unmeasured points.
 
 Multi-RBF uses multiple Gaussian widths when the check error exceeds 5% and the initial stride is at least 4. Multi-KNN uses the same refit for options 1 and 2. With no extra readings, the program skips refitting.
 
