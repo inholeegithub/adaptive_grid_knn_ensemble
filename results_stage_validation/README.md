@@ -1,5 +1,7 @@
 # Joint Scan 구역별 검증 및 잡음 분산 보정
 
+> 이 실험은 기본 종료 방식 변경 전에 수행했다. 현재 기본값은 실수 0.40%, 복소수 0.50%의 `low_noise_only`다. [현재 기본값의 검증 결과와 이전 실험 재현 방법](../results_low_noise_default/README.md)을 참고한다.
+
 **결론**　무잡음과 50 dB의 복소수에서 구역 검사를 통한 수렴 판정이 유용했다. 40 dB에서는 정상 수렴 선언이 늘었지만 실수 평활화 경로가 좁은 결함을 놓쳤다. 14,400쌍을 종합하면 평균 측정점은 증가했고, 회피율과 복원 정확도의 동시 만족률은 거의 같았다. `adaptive_spatial`을 실험용 선택 기능으로 제공하며 기본값은 유지했다.
 
 [전체 집계](summary.csv) · [조건별 집계](by_condition.csv) · [14,400개 조건별 대응 결과](pairs.csv) · [개별 변화](paired_changes.csv) · [종료 단계와 원인](stops.csv) · [구역 검사](regional_checks.csv) · [오판 분석](false_exit_diagnosis.csv) · [대응 95% 구간](paired_intervals.csv)

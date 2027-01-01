@@ -140,7 +140,7 @@ def tables(s,out):
                     f"{r.mean_A5_pct:.3f} / {r.mean_A10_pct:.3f} | {r.joint5_pct:.3f} / {r.joint10_pct:.3f} | "
                     f"{r.success_n:,} |")
             lines.append("")
-    (out/"tables.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+    (out/"tables.md").write_text("\n".join(lines).rstrip()+"\n",encoding="utf-8")
 
 
 if __name__=="__main__":

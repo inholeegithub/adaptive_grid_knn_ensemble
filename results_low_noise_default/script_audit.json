@@ -1,0 +1,16 @@
+{
+  "scans": 13200,
+  "fields": 600,
+  "source": "script",
+  "controller_sha256": "814011e1d9521068978707ff4f75adcb1df4e26580904559446359d89c3eb3ff",
+  "cutoffs": {
+    "real": 0.004,
+    "complex": 0.005
+  },
+  "max_error_difference_pp": 3.552713678800501e-15,
+  "matching_routes": 13200,
+  "matching_readings": 13200,
+  "matching_stops": 13200,
+  "matching_point_counts": 13200,
+  "matching_joint_outcomes": 13200
+}

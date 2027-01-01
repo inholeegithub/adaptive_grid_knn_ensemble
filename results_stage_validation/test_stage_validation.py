@@ -85,7 +85,8 @@ class RegionalTests(unittest.TestCase):
         self.assertNotIn(run["stop_reason"],["confirmed","stable","noise confirmed"])
 
     def test_default_and_legacy_rules(self):
-        self.assertEqual(scan.JOINT_STOPPING,"baseline")
+        self.assertEqual(scan.JOINT_STOPPING,"low_noise_only")
+        self.assertEqual(scan._stopping_settings("baseline",None)[0],"baseline")
         for kind,base in (("real",.0075),("complex",.003)):
             self.assertEqual(scan._stopping_settings("adaptive_spatial",None,kind)[1],base)
             self.assertEqual(scan._stopping_settings("adaptive",None,kind)[1],base)

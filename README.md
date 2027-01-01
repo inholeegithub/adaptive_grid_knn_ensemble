@@ -37,6 +37,8 @@ Open `scan_7stage_retrain.ipynb`, edit the **first code cell**, then choose **Ru
 | Default complex grid | 563 × 563 | 1359 × 1359 |
 | Signal | Complex | Complex |
 | Cumulative measurement cap (`BUDGET_CONTROL`) | `True` | `True` |
+| Joint Scan stopping rule (`JOINT_STOPPING`) | `"low_noise_only"` | `"low_noise_only"` |
+| Estimated noise cutoff (real / complex) | 0.40% / 0.50% | 0.40% / 0.50% |
 | Image changes (`DETAIL_ANALYSIS`) | `False` | `False` |
 
 **Check `SCAN_MODE` before running.** The notebook and the script default to validation (`1`). The first code cell determines how the next notebook run behaves.
@@ -151,34 +153,65 @@ Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 
 
 ### Choose the Joint Scan stopping rule
 
-In both the notebook and the Python script, `JOINT_STOPPING` selects how Joint Scan declares convergence. All four rules use up to seven stages. At an eligible stage, the estimated maximum spatial frequency must change by at most 2% from the previous stage and the prediction error must pass the applicable test. Reaching a budget or stage limit is recorded separately from convergence. The full-grid mode and the earlier controller do not use these rules.
+In both the notebook and the Python script, `JOINT_STOPPING` selects how Joint Scan declares convergence. All five settings use up to seven stages. At an eligible stage, the estimated maximum spatial frequency must change by at most 2% from the previous stage and the prediction error must pass the applicable test. Reaching a budget or stage limit is recorded separately from convergence. The full-grid mode and the earlier controller do not use these rules.
 
 | Value | Prediction test | Independent final check |
 |---|---|---|
-| `"baseline"` (default) | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
+| `"low_noise_only"` (default) | Choose once using the Stage 2 noise estimate | Follow the selected adaptive rule until termination |
+| `"baseline"` (paper settings) | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
 | `"strict"` | 0.1% for both internal tolerances | No extra batch |
 | `"adaptive"` | Estimate noise at stage 2 and adjust the raw prediction tolerance | 24–168 new locations after the preliminary tests pass |
 | `"adaptive_spatial"` | Use the adaptive screen with regional checks and variance correction near 40 dB | 256 fresh locations at eligible stages 5–7 and in the moderate noise band |
+
+**Default behavior.** The controller estimates relative noise RMS from fourth differences along the central row and column. At Stage 2 it selects `adaptive_spatial` when the estimate is at or below **0.40% for real data** or **0.50% for complex data**. Higher estimates select `adaptive`. A missing estimate selects `adaptive` and prevents a convergence declaration. This decision uses only measured values and stays fixed for the rest of the scan. The same settings apply to both ensembles, with and without ground truth.
+
+```python
+JOINT_STOPPING = "low_noise_only"
+LOW_NOISE_THRESHOLD_BY_TYPE = {"real": .004, "complex": .005}
+ADAPTIVE_TOLERANCE_BY_TYPE = {"real": .0075, "complex": .003}
+ADAPTIVE_TOLERANCE = None
+```
+
+The noise cutoffs select a validation method. The separate prediction allowances remain 0.75% for real data and 0.30% for complex data. To override the selector, set `JOINT_STOPPING` in the notebook, pass `joint_stopping` to `run_configured`, or use the CLI flag `--joint-stopping`. The original paper settings remain available with `--joint-stopping baseline`.
 
 **Baseline** uses fixed thresholds for both data types. It compares predictions with new readings at the current stage’s check points. Some branches take a confirmation batch. No further independent validation batch is required to declare convergence.
 
 **Type-specific adaptive stopping** estimates relative white noise $r$ from fourth differences along the center row and column at stage 2. In the benchmark this required 112 additional readings. With a base allowance $b$, the raw prediction threshold is $\tau = \min(0.01, \sqrt{b^2 + r^2})$ in fractional units. Spectral smoothing uses $b$ for the preliminary noise-corrected error. Once the preliminary tests pass, the controller freezes the reconstruction, predicts at fresh locations across the domain and near its edges, then measures those locations. The validation NRMSE must be at most $\tau$. If the validation fails, refinement can continue where the branch, grid and budget allow. If the noise estimate is unavailable or fewer than 24 fresh points remain, the scan cannot declare adaptive convergence.
 
-**Regional validation** is optional. Set `JOINT_STOPPING = "adaptive_spatial"`, pass `joint_stopping="adaptive_spatial"` or use `--joint-stopping adaptive_spatial`. The controller freezes the fit and samples one new site in each of 256 strata. The global score and the worst of 16 regional scores must both pass. The latter is limited to 1.40%. A low-noise complex local fit with small second differences can use a 0.80% limit with automatic settings. A numeric base override disables this extension. For estimated relative noise above 0.50% and at most 1.50%, the test subtracts estimated independent noise variance from both residual and signal power, including on the Stage 4 smoothing path. It never receives the simulated SNR. All readings count even if the test fails. See [paired blind comparisons and limits](results_stage_validation/README.md) for the assumptions, measured cost and false convergence rates.
+**Regional validation** runs automatically for low estimated noise. Set `JOINT_STOPPING = "adaptive_spatial"` to enable it across noise levels. The controller freezes the fit and samples one new site in each of 256 strata. The global score and the worst of 16 regional scores must both pass. The latter is limited to 1.40%. A low-noise complex local fit with small second differences can use a 0.80% limit with automatic settings. A numeric base override disables this extension. For estimated relative noise above 0.50% and at most 1.50%, the test subtracts estimated independent noise variance from both residual and signal power, including on the Stage 4 smoothing path. It never receives the simulated SNR. All readings count even if the test fails. See [paired blind comparisons and limits](results_stage_validation/README.md) for the assumptions, measured cost and false convergence rates.
 
-In the notebook set `JOINT_STOPPING = "adaptive"` and leave `ADAPTIVE_TOLERANCE = None`. Each scan uses `ADAPTIVE_TOLERANCE_BY_TYPE` with a base of 0.75% for real data and 0.30% for complex data. Both regressors use the same rule. To apply it to one call, use `run_configured(joint_stopping="adaptive")` or run
+To use the standard adaptive check at all noise levels, call `run_configured(joint_stopping="adaptive")` or run the following command.
 
 ```bash
 python scan_7stage_retrain.py --option 5 --model 2 --value-type complex --scan-mode 2 --joint-stopping adaptive --no-plots --output adaptive_demo
 ```
 
-A numeric override such as `adaptive_tolerance=.005` or `--adaptive-tolerance 0.005` sets a 0.5% base for that run. Stage records contain the selected base in `adaptive_tolerance` and the adjusted threshold in `prediction_tolerance`.
+A numeric override such as `adaptive_tolerance=.005` or `--adaptive-tolerance 0.005` sets a 0.5% base for that run. The override leaves the noise cutoff unchanged. Stage records contain the requested setting in `requested_joint_stopping`, the fractional cutoff in `low_noise_threshold`, the selected rule from Stage 2 in `joint_stopping`, the prediction base in `adaptive_tolerance` and the adjusted threshold in `prediction_tolerance`.
 
 Calibration and validation readings count toward the measurement total and the probe allowance. Stage records include `estimated_noise_ratio`, `prediction_tolerance`, `calibration_n`, `validation_n`, `validation_nrmse` and `validation_pass`. Errors are fractions. A missing pass flag means no validation was triggered. A false flag with zero validation points means there was insufficient room.
 
+#### Validation of the low-noise default
+
+The [nine-cutoff sweep](results_low_noise_sweep/tables.md) tested estimated noise cutoffs from 0.30% to 0.70% in 0.05 percentage point steps. The selection set contained 300 synthetic scenes. The ranking prioritized declared convergence with both performance criteria met on both output grids, then fewer false declarations. An additional test at 0.50% actual noise, measurement cost and the lower cutoff resolved ties. The thresholds were fixed before scanning another 300 scenes.
+
+For each field type, the independent test combined both ensembles with no added noise and 50, 40 and 30 dB noise. That gives 2,400 scans per row. The controller saw no reference images. Each false rate is conditional on a convergence declaration and counts output NRMSE above 1% at the specified $k$. A joint pass requires avoidance of at least 50% and output NRMSE at most 1% for the same $k$. Joint rates and means use all scans, including scans that reached a limit.
+
+| Field | Cutoff | Convergence | False at $k=5$ | False at $k=10$ | Mean readings | Mean $A_5$ | Mean $A_{10}$ | Joint at $k=5$ | Joint at $k=10$ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Real | 0.40% | 1,015 / 2,400 (42.29%) | 0 / 1,015 | 0 / 1,015 | 4,642.92 | 68.46% | 91.95% | 58.04% | 66.08% |
+| Complex | 0.50% | 322 / 2,400 (13.42%) | 4 / 322 (1.24%) | 5 / 322 (1.55%) | 5,928.26 | 48.03% | 86.73% | 30.25% | 39.96% |
+
+The real cutoff reduced false declarations from five to three on the selection set compared with a common 0.50% cutoff. On the independent set, all real cutoffs from 0.35% through 0.70% gave the same convergence and false counts. Both field types retained the same joint pass rates as the common 0.50% rule. The five complex false declarations at $k=10$ came from three scenes with no added noise. Changing the cutoff within this range could not prevent them. The complex false rate rose to 3/29 in the separate test with actual noise distributed across 0.30–0.70%. Transfer to physical measurements remains unverified.
+
+The default Python runs matched the selected measurement paths, counts, stop decisions and joint outcomes in all 13,200 conditions across both cohorts, including the extra noise tests. The notebook reproduced all 528 checks on 24 of the same scenes.
+
+The [48 built-in scans](results_low_noise_default/cases.csv) all reached at least 50% avoidance and at most 1% output NRMSE at $k=10$. Of these, 44 declared convergence. Both regressors reached the stage limit for complex Cases 1 and 2. The largest output NRMSE was 0.914%.
+
+[Live default checks and reproduction commands](results_low_noise_default/README.md) · [Real sweep](results_low_noise_sweep/real_thresholds.png) · [Complex sweep](results_low_noise_sweep/complex_thresholds.png) · [Boundary tests](results_low_noise_sweep/boundary_checks.png) · [Earlier common cutoff](results_low_noise_validation/README.md)
+
 #### Measurement avoidance vs. output NRMSE
 
-The two charts pool 600 synthetic fields from both cohorts. Each stopping rule was tested in 9,600 scans covering real and complex data, Multi-KNN and Multi-RBF, and four noise conditions. Each scan was evaluated at both $k=5$ and $k=10$. For each $k$, avoidance is $A_k = 100(1-M/N_k)$, where $M$ counts all measured locations and $N_k$ is the uniform output-grid size. The horizontal axis groups scans by **observed output NRMSE** against the clean reference after acquisition. The controller uses only the measurements available during the scan.
+The following comparison used the explicit `baseline` and `adaptive` settings. The two charts pool 600 synthetic fields from both cohorts. Each stopping rule was tested in 9,600 scans covering real and complex data, Multi-KNN and Multi-RBF, and four noise conditions. Each scan was evaluated at both $k=5$ and $k=10$. For each $k$, avoidance is $A_k = 100(1-M/N_k)$, where $M$ counts all measured locations and $N_k$ is the uniform output-grid size. The horizontal axis groups scans by **observed output NRMSE** against the clean reference after acquisition. The controller uses only the measurements available during the scan.
 
 ![Mean A5 by observed output NRMSE with 95% confidence intervals for baseline and adaptive stopping](results_adaptive_by_type/A5_vs_NRMSE_errorbars.png)
 
@@ -308,12 +341,14 @@ Run the commands from the repository root. The paper uses NumPy and SciPy linked
 ```bash
 python -m pip install numpy scipy matplotlib threadpoolctl
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-python -m unittest -v test_budget test_benchmarks test_ranges
+python -m unittest -v test_budget test_benchmarks test_ranges test_adaptive_stopping results_adaptive_by_type.test_defaults results_stage_validation.test_stage_validation
 ```
 
 For the default scan in the notebook, set `RUN_BENCHMARK = True` in the last cell. The 12 built-in cases, two field types and two pilot ensembles give 48 scans. The notebook saves `joint_k20_run.csv`, `joint_stages_run.csv` and `joint_summary_run.csv`. The first two files include the active local policy. The stage file also gives the new and cumulative readings, transfer degree and counts of selection and stopping probes. The official benchmark excludes user functions and instruments.
 
 ### Budget control over 48 scans
+
+This archived comparison used `JOINT_STOPPING = "baseline"`. Set `scan.JOINT_STOPPING = "baseline"` before repeating the historical budget checks. See the [current 48 scans](results_low_noise_default/cases.csv) for results with the low-noise default.
 
 The comparison covered Cases 1–12 with real and complex fields and both ensembles, giving **48 scans per setting and 96 independent scans in total**. The benchmark used the unit square, the case-specific `k=20` input grids, original visit order and no added noise. Each scan chose its own measurements. The reference was used only for scoring.
 

@@ -85,7 +85,8 @@ JOINT_REUSE = True           # Reuse the frequency order and final predictions i
 JOINT_EARLY_LOCAL = True    # Check local convergence one stage earlier.
 JOINT_ADAPTIVE_ORDER = False # Set True to select cubic or quintic transfer on fresh probes.
 JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
-JOINT_STOPPING = "baseline"  # "baseline", "strict", "adaptive", or "adaptive_spatial" (regional checks and noise correction).
+JOINT_STOPPING = "low_noise_only"  # Alternatives: "baseline", "strict", "adaptive", "adaptive_spatial".
+LOW_NOISE_THRESHOLD_BY_TYPE = {"real": .004, "complex": .005}  # Stage 2 noise RMS / pilot RMS.
 ADAPTIVE_TOLERANCE_BY_TYPE = {"real": .0075, "complex": .003}
 ADAPTIVE_TOLERANCE = None    # None selects by data type. A fraction overrides both defaults for adaptive stopping.
 BUDGET_CONTROL = True       # False removes the cumulative reading cap while keeping Joint Scan active.
@@ -2444,7 +2445,7 @@ def _cross_columns(block, nodes, count):
     return np.sort(chosen)
 
 
-ADAPTIVE_RULES = ("adaptive", "adaptive_spatial")
+ADAPTIVE_RULES = ("adaptive", "adaptive_spatial", "low_noise_only")
 JOINT_STOPPING_RULES = ("baseline", "strict", *ADAPTIVE_RULES)
 REGION_LIMIT = .014
 
@@ -2466,6 +2467,15 @@ def _stopping_settings(rule, base, value_type=None):
             or not np.isrealobj(base) or not 0 < base <= (NRMSE_TARGET if rule in ADAPTIVE_RULES else 1.)):
         raise ValueError("adaptive_tolerance must be a positive fraction at most NRMSE_TARGET.")
     return rule, float(base)
+
+
+def _low_noise_threshold(mode):
+    """Return the type-specific noise fraction before acquiring any readings."""
+    cutoff = LOW_NOISE_THRESHOLD_BY_TYPE.get(mode)
+    if (isinstance(cutoff, (bool, np.bool_)) or not isinstance(cutoff, (int, float, np.number))
+            or not np.isrealobj(cutoff) or not np.isfinite(cutoff) or cutoff < 0):
+        raise ValueError("Set LOW_NOISE_THRESHOLD_BY_TYPE for this data type to a nonnegative finite fraction.")
+    return float(cutoff)
 
 
 def _calibration_lines(shape):
@@ -2580,6 +2590,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                   joint_stopping=None, adaptive_tolerance=None):
     """Run Joint Scan with optional enforcement of the cumulative measurement limit."""
     rule, base_tol = _stopping_settings(joint_stopping, adaptive_tolerance, mode)
+    requested_rule = rule
+    low_noise_threshold = _low_noise_threshold(mode) if rule == "low_noise_only" else None
     adaptive = rule in ADAPTIVE_RULES
     spatial = rule == "adaptive_spatial"
     auto_base = adaptive_tolerance is None and ADAPTIVE_TOLERANCE is None
@@ -2757,7 +2769,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  available=max(0,limit-before) if controlled else None,
                  budget_overrun=max(0,count()-limit) if controlled else None,
                  **feedback)
-        h.update(joint_stopping=rule, adaptive_tolerance=base_tol if adaptive else None,
+        h.update(requested_joint_stopping=requested_rule, low_noise_threshold=low_noise_threshold,
+                 joint_stopping=rule, adaptive_tolerance=base_tol if adaptive else None,
                  calibration_n=calibration_n if stage == 2 else 0,
                  estimated_noise_ratio=relative_noise, prediction_tolerance=primary_tol if stage>1 else None,
                  confirmation_tolerance=confirm_tol if stage>1 else None, validation_n=len(validation),
@@ -2805,8 +2818,6 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     err = score(surface,np.vstack(batches))
     label = "pilot verification"
     if adaptive:
-        if spatial:
-            pilot_rms = float(np.sqrt(np.mean(np.abs(values)**2)))
         segments = _calibration_lines(shape)
         sites = np.unique(np.vstack(segments), axis=0)
         sites = sites[~mask[tuple(sites.T)]]
@@ -2815,6 +2826,14 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
             calibration_n = len(sites)
             checks -= calibration_n
             relative_noise = _relative_noise([z[tuple(rc.T)] for rc in segments], values)
+            if relative_noise is not None and not np.isfinite(relative_noise):
+                relative_noise = None
+        if low_noise_threshold is not None:
+            # Select once, before the first convergence test. Missing noise cannot authorize a stop.
+            spatial = relative_noise is not None and relative_noise <= low_noise_threshold
+            rule = "adaptive_spatial" if spatial else "adaptive"
+        if spatial:
+            pilot_rms = float(np.sqrt(np.mean(np.abs(values)**2)))
         if relative_noise is not None:
             primary_tol = confirm_tol = min(NRMSE_TARGET, float(np.hypot(base_tol, relative_noise)))
         else:
@@ -3064,6 +3083,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         final_grid=final,frequency_note=None if f else "No usable spectrum",energy_fraction=fraction,
         joint_surface=surface,joint_method=label,cubic_backend=cubic_backend,joint_reuse=reuse,
         early_local=early_local,adaptive_order=adaptive_order,smoothing=smoothing if smooth else None,
+        requested_joint_stopping=requested_rule, low_noise_threshold=low_noise_threshold,
         joint_stopping=rule, adaptive_tolerance=base_tol if adaptive else None,
         calibration_n=calibration_n, validation_n=sum(h["validation_n"] for h in history),
         estimated_noise_ratio=relative_noise, prediction_tolerance=primary_tol,
@@ -3751,7 +3771,8 @@ def scan_summary(result):
     summary.update(audit=result.get("audit"),stop_reason=result.get("stop_reason"))
     summary["k"] = summary["oversampling_factor"]
     for key in ("early_local","adaptive_order","local_min_stage","smoothing",
-                "joint_stopping","adaptive_tolerance","estimated_noise_ratio","prediction_tolerance",
+                "requested_joint_stopping","low_noise_threshold","joint_stopping","adaptive_tolerance",
+                "estimated_noise_ratio","prediction_tolerance",
                 "calibration_n","validation_n",
                 "n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
                 "f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
@@ -4451,6 +4472,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
             changes = [f"{label} {h[key]:.5g}" if h[key] is not None else f"{label} —"
                        for key, label in stage_change_columns(value_type)]
             print("    Change from previous stage  |  " + "  |  ".join(changes))
+        if h.get("low_noise_threshold") is not None and h["stage"] == 2:
+            print(f"    Noise cutoff {100*h['low_noise_threshold']:.2f}% | Selected rule {h['joint_stopping']}")
         if h.get("estimated_noise_ratio") is not None and h["stage"] == 2:
             print(f"    Adaptive base {100*h['adaptive_tolerance']:.3g}% | "
                   f"Noise estimate {100*h['estimated_noise_ratio']:.3g}% of pilot RMS | "
@@ -4784,7 +4807,8 @@ def stage_rows(cases):
                         record["feedback_"+name+"_rmse"]=h["feedback_rmse"].get(name)
                         record["target_"+name]=r["error_reference"].get(name)
                     for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun",
-                                "transfer_degree", "transfer_n", "checked", "joint_stopping", "adaptive_tolerance", "calibration_n",
+                                "transfer_degree", "transfer_n", "checked", "requested_joint_stopping", "low_noise_threshold",
+                                "joint_stopping", "adaptive_tolerance", "calibration_n",
                                 "estimated_noise_ratio", "prediction_tolerance", "confirmation_tolerance",
                                 "validation_n", "validation_nrmse", "validation_pass", "validation_kind",
                                 "validation_limit", "validation_score", "validation_worst",
@@ -4809,6 +4833,7 @@ def comparison_rows(runs):
                 return 100*cal[key] if cal[key] is not None else None
             row = dict(option=number, function=s["function_name"], model=s["model_name"],
                        regression_scaling=s["regression_scaling"],smoothing=s.get("smoothing"),
+                       requested_joint_stopping=s.get("requested_joint_stopping"),low_noise_threshold=s.get("low_noise_threshold"),
                        joint_stopping=s.get("joint_stopping"),adaptive_tolerance=s.get("adaptive_tolerance"),
                        estimated_noise_ratio=s.get("estimated_noise_ratio"),prediction_tolerance=s.get("prediction_tolerance"),
                        calibration_n=s.get("calibration_n"),validation_n=s.get("validation_n"),
@@ -4901,7 +4926,8 @@ def _save_arrays(item, path):
     arrays = {name:item[name] for name in ("mask","measured","coords","coords_xy","stages",
                                           "prediction","reconstruction","variance")}
     if "joint_stopping" in item:
-        for key in ("joint_stopping", "adaptive_tolerance", "prediction_tolerance", "estimated_noise_ratio",
+        for key in ("requested_joint_stopping", "low_noise_threshold", "joint_stopping",
+                    "adaptive_tolerance", "prediction_tolerance", "estimated_noise_ratio",
                     "validation_n", "calibration_n"):
             arrays[key] = item[key] if item[key] is not None else np.nan
         arrays["validation_coords"] = np.vstack([h["validation_coords"] for h in item["history"]])
@@ -5071,6 +5097,9 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
     Use report["raster_results"][mode][function]["measured"] for the raw spatial array.
     With the standard adaptive settings, budget_control=False removes the overall measurement
     cap. Joint Scan still uses its pilot, verification batches and convergence rules.
+    The default "low_noise_only" selects adaptive_spatial at Stage 2 when the estimated
+    relative noise is at most 0.40% for real or 0.50% for complex data. Otherwise it
+    selects adaptive. The selected rule is fixed for the remainder of the scan.
     Use joint_stopping="adaptive" for independent verification and noise-aware tolerances.
     Use joint_stopping="adaptive_spatial" to require a 256-site regional test at stages
     5 through 7 and correct validation power near the estimated 40 dB noise level.
@@ -5288,6 +5317,7 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
                    x0=grid.x[0],x1=grid.x[-1],y0=grid.y[0],y1=grid.y[-1],dx=grid.dx,dy=grid.dy,
                    early_local=scan["early_local"], adaptive_order=scan["adaptive_order"],
                    cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"], smoothing=scan["smoothing"],
+                   requested_joint_stopping=scan["requested_joint_stopping"], low_noise_threshold=scan["low_noise_threshold"],
                    joint_stopping=scan["joint_stopping"], adaptive_tolerance=scan["adaptive_tolerance"])
         row = dict(**key,ny=grid.ny,nx=grid.nx,k10_ny=target.ny,k10_nx=target.nx,
                    measured=count,avoidance_pct=100*scan["avoidance_ratio"],
@@ -5389,6 +5419,7 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
             row = dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
                        budget_control=scan["controlled"],budget_limit=scan["budget"],
                        smoothing_requested=method,smoothing=scan["smoothing"],processing_ms=processing_ms,
+                       requested_joint_stopping=scan["requested_joint_stopping"],low_noise_threshold=scan["low_noise_threshold"],
                        joint_stopping=scan["joint_stopping"],adaptive_tolerance=scan["adaptive_tolerance"],
                        validation_n=scan["validation_n"],calibration_n=scan["calibration_n"],
                        validation_nrmse=last["validation_nrmse"],validation_pass=last["validation_pass"],
@@ -6176,7 +6207,8 @@ def main():
     parser.add_argument("--compare-smoothing", action="store_true",
                         help="Run only the 40 dB smoothing comparison on simulated complex cases 6-12")
     parser.add_argument("--joint-stopping", choices=JOINT_STOPPING_RULES, default=JOINT_STOPPING,
-                        help="Joint Scan stopping rule. Use adaptive_spatial for regional and noise-corrected validation.")
+                        help="Joint Scan stopping rule. The default low_noise_only selects regional checks "
+                             "at or below 0.40%% estimated noise for real data or 0.50%% for complex data.")
     parser.add_argument("--adaptive-tolerance", type=float, default=ADAPTIVE_TOLERANCE,
                         help="Override the adaptive base as a fraction. Defaults to 0.0075 for real data and 0.003 for complex data.")
     parser.add_argument("--joint-smoothing", choices=SMOOTHING_METHODS, default=JOINT_SMOOTHING,
@@ -6308,6 +6340,8 @@ def main():
               f"{r['compute_s']:.3f} s")
         extra_label = "final checks" if r.get("joint_stopping") in ADAPTIVE_RULES else "frequency probes"
         print(f"  {r['n_fit']} original training points + {r['n_fmax_extra']} {extra_label} | {r['n_train_final']} final training points | Initial f_max {r['fmax_before']} | {r['fmax_status']}")
+        if r.get("low_noise_threshold") is not None:
+            print(f"  Noise cutoff {100*r['low_noise_threshold']:.2f}% | Selected rule {r['joint_stopping']}")
         if r.get("joint_stopping") in ADAPTIVE_RULES:
             print(f"  Calibration readings {r['calibration_n']} | Independent checks {r['validation_n']} | "
                   f"Adaptive base {100*r['adaptive_tolerance']:.4g}% | "

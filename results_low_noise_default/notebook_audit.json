@@ -1,0 +1,16 @@
+{
+  "scans": 528,
+  "fields": 24,
+  "source": "notebook",
+  "controller_sha256": "a94e8f65445c6d7d623ac3b600374e0b84a6d693f92479f3dec00e01e29d2752",
+  "cutoffs": {
+    "real": 0.004,
+    "complex": 0.005
+  },
+  "max_error_difference_pp": 3.552713678800501e-15,
+  "matching_routes": 528,
+  "matching_readings": 528,
+  "matching_stops": 528,
+  "matching_point_counts": 528,
+  "matching_joint_outcomes": 528
+}

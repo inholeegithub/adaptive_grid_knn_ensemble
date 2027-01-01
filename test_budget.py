@@ -135,8 +135,11 @@ class BudgetTests(unittest.TestCase):
             self.assertEqual(a["check_nrmse"], b["check_nrmse"])
             np.testing.assert_array_equal(a["mu_map"], b["mu_map"])
         last = new["history"][-1]
-        idx = tuple(last["batches"][-1].T)
+        self.assertEqual(last["validation_n"], 256)
+        held_out = tuple(last["validation_coords"].T)
+        idx = tuple(last["batches"][-2].T)
         predicted = new["accelerated_final"]
+        np.testing.assert_array_equal(last["mu_map"][held_out], predicted[held_out])
         self.assertFalse(np.shares_memory(predicted, last["mu_map"]))
         np.testing.assert_array_equal(last["mu_map"][idx], new["measured"][idx])
         self.assertTrue(np.any(predicted[idx] != last["mu_map"][idx]))
@@ -150,9 +153,9 @@ class BudgetTests(unittest.TestCase):
             return reader(*grid.xy(rc).T)
 
         return scan._joint_sample(grid, mode, acquire, 2, 4, scan.RBF_MEMBERS, .99,
-                                  0, "all", None, None, checks, **policy)
+                                  0, "all", None, None, checks, joint_stopping="baseline", **policy)
 
-    def test_default_local_stop_keeps_prescribed_order(self):
+    def test_baseline_local_stop_keeps_prescribed_order(self):
         run = self.local_case(1, "real")
         self.assertTrue(run["early_local"])
         self.assertFalse(run["adaptive_order"])

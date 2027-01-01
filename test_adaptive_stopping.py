@@ -20,13 +20,61 @@ class StoppingTests(unittest.TestCase):
                     if isinstance(node, ast.FunctionDef)}
         script = definitions([ast.parse(path.read_text())])
         code = definitions(cells)
-        for name in ("_stopping_settings", "_calibration_lines", "_relative_noise", "_independent_probes",
+        for name in ("_low_noise_threshold", "_stopping_settings", "_calibration_lines", "_relative_noise", "_independent_probes",
                      "_joint_sample", "_joint_detail", "_run_numbered", "run_all", "run_selected",
                      "run_models", "run_configured", "stage_rows", "comparison_rows", "_save_arrays"):
             self.assertEqual(script[name], code[name])
-        for item in ("JOINT_STOPPING", "ADAPTIVE_TOLERANCE"):
+        for item in ("JOINT_STOPPING", "LOW_NOISE_THRESHOLD_BY_TYPE", "ADAPTIVE_TOLERANCE_BY_TYPE", "ADAPTIVE_TOLERANCE"):
             node, = [n for n in cells[0].body if isinstance(n, ast.Assign) and n.targets[0].id == item]
             self.assertEqual(ast.literal_eval(node.value), getattr(scan, item))
+
+    def test_type_specific_switch_at_stage_two(self):
+        self.assertEqual(scan.JOINT_STOPPING, "low_noise_only")
+        grid = scan.ScanGrid((161, 181), (0, 1), (0, 1))
+        for kind, cutoff in (("real", .004), ("complex", .005)):
+            def measure(stage, rc):
+                x, y = grid.xy(rc).T
+                return 1+x+y if kind == "real" else 1+x+y+1j*(x-y)
+            args = (grid, kind, measure, 1, 4, scan.RBF_MEMBERS, .99, 1, "all", None, None, 2048)
+            for estimate, expected in ((np.nextafter(cutoff, 0.), "adaptive_spatial"),
+                                       (cutoff, "adaptive_spatial"),
+                                       (np.nextafter(cutoff, 1.), "adaptive"),
+                                       (None, "adaptive"), (np.nan, "adaptive")):
+                with self.subTest(kind=kind, estimate=estimate):
+                    with patch.object(scan, "_relative_noise", return_value=estimate) as estimator:
+                        actual = scan._joint_sample(*args)
+                        self.assertEqual(estimator.call_count, 1)
+                        reference = scan._joint_sample(*args, joint_stopping=expected)
+                    self.assertEqual(actual["requested_joint_stopping"], "low_noise_only")
+                    self.assertEqual(actual["low_noise_threshold"], cutoff)
+                    self.assertEqual(actual["joint_stopping"], expected)
+                    self.assertEqual(actual["history"][0]["joint_stopping"], "low_noise_only")
+                    self.assertTrue(all(h["joint_stopping"] == expected for h in actual["history"][1:]))
+                    self.assertIsNone(reference["low_noise_threshold"])
+                    np.testing.assert_array_equal(actual["coords"], reference["coords"])
+                    self.assertEqual(actual["stop_reason"], reference["stop_reason"])
+                    if estimate is None or not np.isfinite(estimate):
+                        self.assertIsNone(actual["estimated_noise_ratio"])
+                        self.assertEqual(actual["validation_n"], 0)
+                        self.assertNotIn(actual["stop_reason"], ("stable", "confirmed", "noise confirmed"))
+
+    def test_cutoff_and_prediction_tolerance_are_independent(self):
+        grid = scan.ScanGrid((161, 181), (0, 1), (0, 1))
+        def measure(stage, rc):
+            return 1 + grid.xy(rc).sum(axis=1)
+        args = (grid, "real", measure, 2, 4, scan.RBF_MEMBERS, .99, 1, "all", None, None, 2048)
+        with patch.object(scan, "_relative_noise", return_value=.0045):
+            automatic = scan._joint_sample(*args, adaptive_tolerance=.002)
+            self.assertEqual(automatic["joint_stopping"], "adaptive")
+            with patch.dict(scan.LOW_NOISE_THRESHOLD_BY_TYPE, real=.0045):
+                switched = scan._joint_sample(*args, adaptive_tolerance=.002)
+                self.assertEqual(switched["joint_stopping"], "adaptive_spatial")
+                self.assertEqual(switched["adaptive_tolerance"], .002)
+                self.assertEqual(switched["prediction_tolerance"], automatic["prediction_tolerance"])
+        for value in (True, None, -.1, np.nan, np.inf, .1j):
+            with patch.dict(scan.LOW_NOISE_THRESHOLD_BY_TYPE, real=value):
+                with self.assertRaisesRegex(ValueError, "LOW_NOISE_THRESHOLD_BY_TYPE"):
+                    scan._joint_sample(*args)
 
     def test_estimator_and_calibration(self):
         rng = np.random.default_rng(117)

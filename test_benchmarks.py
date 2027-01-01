@@ -34,6 +34,7 @@ class BenchmarkTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(embedded[name], exported[name])
 
+    @patch.object(scan, "JOINT_STOPPING", "baseline")
     def test_case5_timing_uses_runtime_policy(self):
         grid = scan.ScanGrid(scan.k20_shape(5, "complex"), (0, 1), (0, 1))
         read, _ = scan.make_reader(grid, 5, "complex", settings=scan.antenna_settings())
@@ -46,6 +47,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(original["joint_method"], "local scattered cubic")
 
     @patch.object(scan, "BENCHMARK_MODELS", (2,))
+    @patch.object(scan, "JOINT_STOPPING", "baseline")
     def test_spline_and_reuse_trials_keep_the_same_stopping_rule(self):
         trials = list(case_rows(5, "complex", 1))
         self.assertEqual({r["backend"] for r in trials}, set(BACKENDS))
@@ -63,6 +65,7 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual((pair[label + "_last_stage"], pair[label + "_measurements"]), (5, 2864))
 
     @patch.object(scan, "BENCHMARK_MODELS", (2,))
+    @patch.object(scan, "JOINT_STOPPING", "baseline")
     def test_order_comparison_preserves_the_default_column(self):
         comparisons, stages, policies = [], [], []
         with contextlib.redirect_stdout(io.StringIO()):
