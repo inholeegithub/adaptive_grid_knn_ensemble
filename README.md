@@ -211,15 +211,45 @@ The [48 built-in scans](results_low_noise_default/cases.csv) all reached at leas
 
 #### Measurement avoidance vs. output NRMSE
 
-The following comparison used the explicit `baseline` and `adaptive` settings. The two charts pool 600 synthetic fields from both cohorts. Each stopping rule was tested in 9,600 scans covering real and complex data, Multi-KNN and Multi-RBF, and four noise conditions. Each scan was evaluated at both $k=5$ and $k=10$. For each $k$, avoidance is $A_k = 100(1-M/N_k)$, where $M$ counts all measured locations and $N_k$ is the uniform output-grid size. The horizontal axis groups scans by **observed output NRMSE** against the clean reference after acquisition. The controller uses only the measurements available during the scan.
+The new default, `low_noise_only`, increased the share of scans meeting both targets by **2.22 percentage points at $k=5$** and **3.48 percentage points at $k=10$** compared with `baseline`. Mean readings per scan rose from 4,706.1 to 5,287.3, and mean avoidance decreased at both oversampling factors.
+
+This comparison uses the original `discovery` and `holdout` cohorts. The cutoff study above used separate scenes. Each rule was evaluated on the same 9,600 conditions across 600 synthetic fields, real and complex data, Multi-KNN and Multi-RBF, and four noise levels (no added noise, 50, 40 and 30 dB). The new default selected the regional rule when the Stage 2 noise estimate was at most 0.40% for real data or 0.50% for complex data.
+
+A scan meets both targets when $A_k$ is at least 50% and output NRMSE is at most 1% on the same grid. Avoidance is $A_k = 100(1-M/N_k)$, where $M$ counts all readings and $N_k$ is the uniform output grid size at the scan's final estimated bandwidth. The reference field is used only after acquisition. The rates include scans with negative avoidance and scans that reached a limit.
+
+| Metric | Previous default (`baseline`) | New default (`low_noise_only`) | Change in percentage points (95% CI) |
+|---|---:|---:|---:|
+| Mean $A_5$ | 62.72% | 58.43% | −4.29 [−4.75, −3.90] |
+| Mean $A_{10}$ | 90.48% | 89.38% | −1.09 [−1.21, −0.99] |
+| Both targets at $k=5$ | 3,964 (41.29%) | 4,177 (43.51%) | +2.22 [+1.71, +2.73] |
+| Both targets at $k=10$ | 4,609 (48.01%) | 4,943 (51.49%) | +3.48 [+3.06, +3.89] |
+
+Complex fields accounted for most of the gain. At $k=5$, 237 more complex scans and 24 fewer real scans met both targets. At $k=10$, the increases were 332 complex scans and two real scans.
+
+Blue circles and orange diamonds show the previous and new means in each **observed output NRMSE** bin. The same field can fall into different bins under the two rules. Error bars show pointwise 95% confidence intervals from 10,000 stratified bootstrap draws of 330 scene blocks. Each draw keeps related scans and both rules together. The percentages at the top right show the share of all 9,600 scans meeting both targets under each rule.
+
+![Mean A5 versus observed output NRMSE for the previous and new defaults, with 95% confidence intervals. The joint pass rate rose from 41.29% to 43.51%.](results_low_noise_default/avoidance/A5_vs_NRMSE_errorbars.png)
+
+![Mean A10 versus observed output NRMSE for the previous and new defaults, with 95% confidence intervals. The joint pass rate rose from 48.01% to 51.49%.](results_low_noise_default/avoidance/A10_vs_NRMSE_errorbars.png)
+
+[Results and reproduction instructions](results_low_noise_default/avoidance/README.md) · [Bin statistics](results_low_noise_default/avoidance/avoidance_by_nrmse_bin.csv) · [Results by field type](results_low_noise_default/avoidance/overall.csv) · [Paired differences](results_low_noise_default/avoidance/paired_changes.csv) · [Scan records](results_low_noise_default/avoidance/default_scans.csv)
+
+To rebuild both figures and their tables from the saved runs, execute the [plotting script](results_low_noise_default/avoidance/plot_default_errorbars.py) from the repository root. The [scan driver](results_low_noise_default/avoidance/rerun_defaults.py) reproduces the 9,600 new runs.
+
+```bash
+python3 -B results_low_noise_default/avoidance/plot_default_errorbars.py
+```
+
+<details>
+<summary>Earlier comparison of baseline and type-specific adaptive stopping</summary>
+
+The earlier charts use the same 9,600 conditions and confidence interval method. The orange diamonds represent the explicit `adaptive` rule in this comparison.
 
 ![Mean A5 by observed output NRMSE with 95% confidence intervals for baseline and adaptive stopping](results_adaptive_by_type/A5_vs_NRMSE_errorbars.png)
 
 ![Mean A10 by observed output NRMSE with 95% confidence intervals for baseline and adaptive stopping](results_adaptive_by_type/A10_vs_NRMSE_errorbars.png)
 
-Blue circles and orange diamonds show the baseline and adaptive means in each error bin. Bars give pointwise 95% confidence intervals for those means from 10,000 stratified bootstrap samples of 330 scene blocks. Each block keeps related fields and all their scans together. Counts below the plots include negative avoidance and scans that reached a limit. The two rules can place the same field in different bins.
-
-Across both cohorts, a scan meets both criteria when avoidance is at least 50% and output NRMSE is at most 1% for the same $k$. This evaluation includes scans that stopped at a limit. The false convergence rate uses only scans that declared convergence.
+The false convergence rate uses only scans that declared convergence.
 
 | Pooled result | Baseline | Type-specific adaptive |
 | --- | ---: | ---: |
@@ -237,9 +267,11 @@ To regenerate both charts and the CSV from the saved scans, run this command fro
 python3 -B results_adaptive_by_type/plot_avoidance_errorbars.py
 ```
 
+</details>
+
 #### Individual scans in the holdout cohort
 
-Each panel compares the same 4,800 holdout conditions. The top row shows $A_5$ and the bottom row shows $A_{10}$. Each horizontal coordinate is the full output-grid NRMSE at the corresponding oversampling factor. The shaded area marks at least 50% avoidance and at most 1% NRMSE. The rates include all scans, even those outside the detail view or stopped at a limit.
+The following panels compare the explicit `baseline` and `adaptive` rules on the same 4,800 holdout conditions. The top row shows $A_5$ and the bottom row shows $A_{10}$. Each horizontal coordinate is the full output-grid NRMSE at the corresponding oversampling factor. The shaded area marks at least 50% avoidance and at most 1% NRMSE. The rates include all scans, even those outside the detail view or stopped at a limit.
 
 ![Holdout data with baseline and type-specific adaptive stopping for real and complex scans](results_adaptive_by_type/avoidance_vs_nrmse_holdout.png)
 

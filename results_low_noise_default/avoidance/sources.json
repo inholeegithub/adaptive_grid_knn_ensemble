@@ -1,0 +1,26 @@
+{
+  "baseline_controller": "91eb7248dbd2d2482ce38b7e31514e260eb76860a3b3af7ed6672ccec27f8aac",
+  "default_controller": "814011e1d9521068978707ff4f75adcb1df4e26580904559446359d89c3eb3ff",
+  "default_scans_sha256": "27bf2d090c6eed1254a5cd2181e399b080395f4222b916099e8b274c57b479f3",
+  "control_sources_sha256": {
+    "discovery": "6be985b78a6ccc696d4f9d972ab0d9005d2c68f4f774f3ca2691ff606d62d3e3",
+    "holdout": "88dfce7856784b2472e1390cad5879fd7971bbffed625aefb7c5508e1062b795"
+  },
+  "cutoffs_pct": {
+    "real": 0.4,
+    "complex": 0.5
+  },
+  "selected_routes": {
+    "adaptive": 4858,
+    "adaptive_spatial": 4742
+  },
+  "matching_run_ids": 9600,
+  "cohorts": [
+    "discovery",
+    "holdout"
+  ],
+  "scene_blocks": 330,
+  "bootstrap_replicates": 10000,
+  "bootstrap_seed": 614807,
+  "target": "A_k >= 50% and E_out(k) <= 1% for the same scan and output grid"
+}
