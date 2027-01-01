@@ -1,0 +1,9 @@
+﻿cohort,policy,kind,n,compared_to,same_points,same_route,same_readings,same_stop,same_stage,same_f_hat,same_joint5,same_joint10,max_abs_E_difference_pp
+discovery,baseline,real,2400,baseline,2400,2400,2400,2400,2400,2400,2400,2400,8.881784197e-16
+discovery,baseline,complex,2400,baseline,2400,2400,2400,2400,2400,2400,2400,2400,1.7763568394e-15
+discovery,adaptive,real,2400,adaptive_075,2400,2400,2400,2400,2400,2400,2400,2400,8.881784197e-16
+discovery,adaptive,complex,2400,adaptive_030,2400,2400,2400,2400,2400,2400,2400,2400,1.7763568394e-15
+holdout,baseline,real,2400,baseline,2400,2400,2400,2400,2400,2400,2400,2400,8.881784197e-16
+holdout,baseline,complex,2400,baseline,2400,2400,2400,2400,2400,2400,2400,2400,1.7763568394e-15
+holdout,adaptive,real,2400,adaptive_075,2400,2400,2400,2400,2400,2400,2400,2400,8.881784197e-16
+holdout,adaptive,complex,2400,adaptive_030,2400,2400,2400,2400,2400,2400,2400,2400,1.7763568394e-15

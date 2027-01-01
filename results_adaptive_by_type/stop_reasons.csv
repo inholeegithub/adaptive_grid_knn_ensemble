@@ -1,0 +1,83 @@
+﻿cohort,policy,snr,stop,n,normal_n,mean_points,joint5_n,joint10_n
+discovery,baseline,30,budget,136,0,20443.3161765,0,0
+discovery,baseline,30,resolution or budget,6,0,4537.66666667,0,0
+discovery,baseline,30,stage limit,1058,0,5449.71455577,0,0
+discovery,baseline,40,budget,8,0,8452.5,0,0
+discovery,baseline,40,noise check failed,78,0,1417,1,10
+discovery,baseline,40,noise confirmed,260,260,1417,19,102
+discovery,baseline,40,stable,20,20,4669.95,18,18
+discovery,baseline,40,stage limit,834,0,5216.60911271,348,353
+discovery,baseline,50,budget,176,0,3531.38636364,0,9
+discovery,baseline,50,confirmed,267,267,3781.01872659,199,243
+discovery,baseline,50,noise check failed,1,0,1417,0,0
+discovery,baseline,50,noise confirmed,3,3,1417,0,0
+discovery,baseline,50,stable,694,694,3809.47694524,576,576
+discovery,baseline,50,stage limit,59,0,5437.10169492,21,20
+discovery,baseline,clean,budget,31,0,2854.87096774,0,11
+discovery,baseline,clean,confirmed,167,167,3258.48502994,124,156
+discovery,baseline,clean,noise check failed,1,0,1417,0,0
+discovery,baseline,clean,noise confirmed,1,1,1417,0,0
+discovery,baseline,clean,resolution or budget,2,0,2099,0,2
+discovery,baseline,clean,stable,958,958,3377.42901879,674,809
+discovery,baseline,clean,stage limit,40,0,4308.45,9,9
+discovery,adaptive,30,budget,136,0,20533.1029412,0,0
+discovery,adaptive,30,resolution or budget,6,0,4550.33333333,0,0
+discovery,adaptive,30,stage limit,1058,0,5547.30340265,0,0
+discovery,adaptive,40,budget,8,0,8548.25,0,0
+discovery,adaptive,40,noise check failed,337,0,1628.70326409,18,111
+discovery,adaptive,40,noise confirmed,1,1,1697,0,1
+discovery,adaptive,40,stage limit,854,0,5326.92037471,366,371
+discovery,adaptive,50,budget,225,0,4593.66666667,0,52
+discovery,adaptive,50,confirmed,87,87,4752.28735632,64,87
+discovery,adaptive,50,noise check failed,4,0,1697,0,0
+discovery,adaptive,50,stable,420,420,4026.66428571,412,420
+discovery,adaptive,50,stage limit,464,0,5948.05818966,352,356
+discovery,adaptive,clean,budget,186,0,2588.39784946,0,144
+discovery,adaptive,clean,confirmed,118,118,3526.71186441,91,117
+discovery,adaptive,clean,noise check failed,2,0,1697,0,0
+discovery,adaptive,clean,resolution or budget,6,0,2099,0,6
+discovery,adaptive,clean,stable,469,469,3895.79957356,451,467
+discovery,adaptive,clean,stage limit,419,0,5448.07398568,346,350
+holdout,baseline,30,budget,160,0,21792.1,0,0
+holdout,baseline,30,resolution or budget,4,0,3098.5,0,0
+holdout,baseline,30,stage limit,1036,0,5444.49324324,0,0
+holdout,baseline,40,budget,14,0,7690.92857143,0,0
+holdout,baseline,40,noise check failed,53,0,1417,2,8
+holdout,baseline,40,noise confirmed,291,291,1417,22,120
+holdout,baseline,40,resolution or budget,2,0,3279,0,2
+holdout,baseline,40,stable,14,14,4311.78571429,12,12
+holdout,baseline,40,stage limit,826,0,5252.89467312,346,351
+holdout,baseline,50,budget,190,0,3929.78947368,0,10
+holdout,baseline,50,confirmed,244,244,4093.0942623,193,226
+holdout,baseline,50,noise check failed,3,0,1417,0,0
+holdout,baseline,50,noise confirmed,3,3,1417,0,0
+holdout,baseline,50,resolution or budget,4,0,2099,0,2
+holdout,baseline,50,stable,697,697,3796.43472023,575,575
+holdout,baseline,50,stage limit,59,0,5418.74576271,17,17
+holdout,baseline,clean,budget,20,0,3582.5,0,3
+holdout,baseline,clean,confirmed,186,186,3195.29569892,152,168
+holdout,baseline,clean,noise check failed,3,0,1417,0,0
+holdout,baseline,clean,noise confirmed,1,1,1417,0,0
+holdout,baseline,clean,resolution or budget,4,0,2098.5,0,2
+holdout,baseline,clean,stable,939,939,3414.95846645,640,779
+holdout,baseline,clean,stage limit,47,0,4469.59574468,16,16
+holdout,adaptive,30,budget,160,0,21879.1875,0,0
+holdout,adaptive,30,resolution or budget,4,0,3097,0,0
+holdout,adaptive,30,stage limit,1036,0,5541.49420849,0,0
+holdout,adaptive,40,budget,14,0,7791.28571429,0,0
+holdout,adaptive,40,noise check failed,336,0,1630,22,120
+holdout,adaptive,40,noise confirmed,8,8,1697,0,8
+holdout,adaptive,40,resolution or budget,2,0,2937,0,0
+holdout,adaptive,40,stage limit,840,0,5359.86666667,356,362
+holdout,adaptive,50,budget,242,0,5543.71900826,0,58
+holdout,adaptive,50,confirmed,94,94,4576.58510638,82,92
+holdout,adaptive,50,noise check failed,6,0,1613,0,0
+holdout,adaptive,50,resolution or budget,4,0,2099,0,2
+holdout,adaptive,50,stable,415,415,4185.96385542,409,415
+holdout,adaptive,50,stage limit,439,0,5910.24829157,331,337
+holdout,adaptive,clean,budget,183,0,2491.44262295,0,141
+holdout,adaptive,clean,confirmed,135,135,3587.0962963,112,134
+holdout,adaptive,clean,noise check failed,4,0,1613,0,0
+holdout,adaptive,clean,resolution or budget,6,0,2099,0,4
+holdout,adaptive,clean,stable,455,455,4068.38461538,431,455
+holdout,adaptive,clean,stage limit,417,0,5556.97841727,332,333

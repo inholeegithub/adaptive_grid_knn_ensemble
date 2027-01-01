@@ -149,6 +149,36 @@ In each CSV, `output_delta_pct` measures the relative difference between the two
 
 Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 without a reference. These overrides take priority over `SCAN_MODE`. Clear them with `FUNCTION_MODES = {}` when switching all functions together.
 
+### Choose the Joint Scan stopping rule
+
+Both the notebook and the Python script support `JOINT_STOPPING`. The paper settings remain the default. The full-grid mode and the earlier controller do not use these rules.
+
+| Value | Prediction test | Independent final check |
+|---|---|---|
+| `"baseline"` | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
+| `"strict"` | 0.1% for both internal tolerances | No extra batch |
+| `"adaptive"` | Estimate noise at stage 2 and adjust the raw prediction tolerance | Up to 168 new locations at each eligible exit |
+
+In the notebook set `JOINT_STOPPING = "adaptive"` and leave `ADAPTIVE_TOLERANCE = None`. Each scan uses `ADAPTIVE_TOLERANCE_BY_TYPE` with a base of 0.75% for real data and 0.30% for complex data. Both regressors use the same rule. To apply it to one call, use `run_configured(joint_stopping="adaptive")` or run
+
+```bash
+python scan_7stage_retrain.py --option 5 --model 2 --value-type complex --scan-mode 2 --joint-stopping adaptive --no-plots --output adaptive_demo
+```
+
+A numeric override such as `adaptive_tolerance=.005` or `--adaptive-tolerance 0.005` sets a 0.5% base for that run. Stage records contain the selected base in `adaptive_tolerance` and the adjusted threshold in `prediction_tolerance`.
+
+The adaptive rule uses short, contiguous segments on the two center lines to estimate white noise relative to the pilot RMS. It combines this estimate with the clean prediction allowance in quadrature, capped at 1%. Spectral smoothing applies the clean allowance to its preliminary noise-corrected error. After the frequency and preliminary error tests pass at an eligible stage, the program freezes the surface and predicts fresh locations across the domain and near all four edges. The new readings test that surface without entering the fit or interpolation selection for the same decision. A failed check prevents a convergence declaration. Refinement can continue where the branch, grid and budgets allow. If calibration or enough fresh checks are unavailable the adaptive scan cannot claim convergence.
+
+All policies retain the 2% frequency stability test and the seven-stage limit. The adaptive option counts new calibration and validation readings in the measurement total and probe allowance. The stage output includes `estimated_noise_ratio`, `prediction_tolerance`, `calibration_n`, `validation_n`, `validation_nrmse` and `validation_pass`. Errors are fractions. A missing pass flag means no validation was triggered. A false flag with zero validation points means there was insufficient room. The ground-truth test remains 1% in every comparison.
+
+#### Measurement avoidance vs. output NRMSE
+
+Each panel compares the same 4,800 holdout conditions. The top row shows $A_5$ and the bottom row shows $A_{10}$. Each horizontal coordinate is the full output-grid NRMSE at the corresponding oversampling factor. The shaded area marks at least 50% avoidance and at most 1% NRMSE. The rates include all scans, even those outside the detail view or stopped at a limit.
+
+![Holdout data with baseline and type-specific adaptive stopping for real and complex scans](results_adaptive_by_type/avoidance_vs_nrmse_holdout.png)
+
+At $k=10$, the fraction meeting both criteria rose from 47.73% to 51.27%, while the mean number of measurements increased by 11.83%. The adaptive controller declared convergence in 23.06% of scans. The [full range](results_adaptive_by_type/avoidance_vs_nrmse_holdout_full.png) includes negative avoidance and large reconstruction errors. See the [two-cohort comparison and reproduction commands](results_adaptive_by_type/README.md) and the [earlier tolerance sweep code](results_adaptive_stopping/run.py).
+
 ### Control the number of measurements
 
 `BUDGET_CONTROL` now controls only the cumulative reading cap in Joint Scan. Both settings keep adaptive point selection, frequency and prediction-error checks, early stopping and the seven-stage maximum. They apply in validation and measurement-only modes.
@@ -232,7 +262,7 @@ The script, notebook and benchmark drivers use **Early only** from Table 26 by d
 | Order only | `False` | `True` |
 | Revised (both changes) | `True` | `True` |
 
-- With `JOINT_EARLY_LOCAL = True`, a broad-spectrum local scan can stop at stage 4 instead of 5, and other local scans at stage 5 instead of 6. The earlier exit requires at least 16 fresh stopping probes, a bandwidth change of at most 2% and prediction NRMSE of at most 1% for broad spectra or 0.3% otherwise. If the checks fail, refinement continues subject to the budget and resolution limits. The existing confirmation rule still applies from the original minimum stage.
+- With `JOINT_EARLY_LOCAL = True`, a broad-spectrum local scan can stop at stage 4 instead of 5, and other local scans at stage 5 instead of 6. With the baseline rule, the earlier exit requires at least 16 fresh stopping probes, a bandwidth change of at most 2% and prediction NRMSE of at most 1% for broad spectra or 0.3% otherwise. If the checks fail, refinement continues subject to the budget and resolution limits. The existing confirmation rule still applies from the original minimum stage.
 - With `JOINT_ADAPTIVE_ORDER = False`, the transfer to the finer grid uses degree five in the interior with cubic boundaries for broad spectra and cubic interpolation elsewhere. All available local probes (up to 32) test convergence.
 - Set `JOINT_ADAPTIVE_ORDER = True` to compare the two transfers on the same measured nodes. Both candidates fit a cubic spline to the completed grid. Of 32 fresh readings, 16 stratified probes select the lower prediction NRMSE and 16 separate probes selected by ensemble disagreement test convergence. Ties and zero reference energy favour cubic transfer. A short batch retains the prescribed order. Direct Clough–Tocher fits, row and column sampling and spectral smoothing keep their original rules.
 

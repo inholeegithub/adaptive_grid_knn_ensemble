@@ -1,0 +1,10 @@
+The Python and notebook sources match the recorded hashes. Both field manifests match the historical cohorts.
+discovery verified 9,600 runs, 54,332 stages and 21,562,964 shared measurements across paired scans.
+holdout verified 9,600 runs, 54,031 stages and 22,258,054 shared measurements across paired scans.
+Independent counts, medians, accuracy flags, false exits and joint outcomes match all four summary rows.
+All 19,200 runs agree with the earlier explicit settings in counts, routes, readings, stages, exits, frequencies and joint outcomes.
+Largest absolute difference in NRMSE across both grid definitions and both k values, in percentage points: 1.7763568394e-15
+55 existing regression tests passed.
+3 type-specific default tests passed.
+All 256 notebook scans matched the Python routes, readings and stops.
+Max absolute differences in percentage points {'est5_E_pct': 0.0, 'est10_E_pct': 2.220446049250313e-16, 'est5_A_pct': 0.0, 'est10_A_pct': 0.0}

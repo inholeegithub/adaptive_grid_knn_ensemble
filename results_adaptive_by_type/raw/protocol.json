@@ -1,0 +1,52 @@
+{
+  "program": {
+    "scan_7stage_retrain.py": "91eb7248dbd2d2482ce38b7e31514e260eb76860a3b3af7ed6672ccec27f8aac",
+    "scan_7stage_retrain.ipynb": "1dd33f9cb20dcff26f8652c490b9fef81854f417e418b5cf710110396029db5f"
+  },
+  "simulator": "379be9ff2f7ae603067725b2534563a5ec281406c1ab93f23d4aae81b9487832",
+  "runner": "43b8c12e41174d5e53740c6e6d9f57e91b4c28acfbe0bdae4bc38940fad9858b",
+  "policies": [
+    "baseline",
+    "adaptive"
+  ],
+  "base_fraction": {
+    "real": 0.0075,
+    "complex": 0.003
+  },
+  "fields": {
+    "discovery": [
+      "results_generalization/fields.csv",
+      "c70e401a7f3aa2d749196ff0ed32b87af5bcdedf9dd014036222f8637a87ddef"
+    ],
+    "holdout": [
+      "results_independent_validation/raw/fields.csv",
+      "74be3331bda8edd444a2fcf666a5c899b2659a179451cf88f90a58464b3cd150"
+    ]
+  },
+  "workers": 14,
+  "blas_threads": 1,
+  "levels": [
+    "clean",
+    "50",
+    "40",
+    "30"
+  ],
+  "shape": [
+    563,
+    563
+  ],
+  "path": "rings",
+  "max_stages": 7,
+  "normal_exits": [
+    "confirmed",
+    "noise confirmed",
+    "stable"
+  ],
+  "relative_frequency_limit": 0.02,
+  "accuracy_pct": 1.0,
+  "avoidance_pct": 50.0,
+  "platform": "macOS-15.5-arm64-arm-64bit",
+  "python": "3.12.7",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1"
+}

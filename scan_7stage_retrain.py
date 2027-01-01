@@ -85,6 +85,9 @@ JOINT_REUSE = True           # Reuse the frequency order and final predictions i
 JOINT_EARLY_LOCAL = True    # Check local convergence one stage earlier.
 JOINT_ADAPTIVE_ORDER = False # Set True to select cubic or quintic transfer on fresh probes.
 JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
+JOINT_STOPPING = "baseline"  # "baseline", "strict" (0.1%), or "adaptive" (noise estimate and independent checks).
+ADAPTIVE_TOLERANCE_BY_TYPE = {"real": .0075, "complex": .003}
+ADAPTIVE_TOLERANCE = None    # None selects by data type. A fraction overrides both defaults for adaptive stopping.
 BUDGET_CONTROL = True       # False removes the cumulative reading cap while keeping Joint Scan active.
 MIN_AVOIDANCE = .50
 TARGET_AVOIDANCE = .60
@@ -2441,10 +2444,94 @@ def _cross_columns(block, nodes, count):
     return np.sort(chosen)
 
 
+JOINT_STOPPING_RULES = ("baseline", "strict", "adaptive")
+
+
+def _stopping_settings(rule, base, value_type=None):
+    rule = JOINT_STOPPING if rule is None else rule
+    if rule not in JOINT_STOPPING_RULES:
+        raise ValueError(f"joint_stopping must be one of {JOINT_STOPPING_RULES}.")
+    if base is None:
+        base = ADAPTIVE_TOLERANCE
+    if base is None:
+        if rule != "adaptive":
+            return rule, .001 if rule == "strict" else JOINT_ERROR
+        kind = VALUE_TYPE if value_type is None else value_type
+        if kind not in ADAPTIVE_TOLERANCE_BY_TYPE:
+            raise ValueError('Set value_type to "real" or "complex".')
+        base = ADAPTIVE_TOLERANCE_BY_TYPE[kind]
+    if (isinstance(base, (bool, np.bool_)) or not isinstance(base, (int, float, np.number))
+            or not np.isrealobj(base) or not 0 < base <= (NRMSE_TARGET if rule == "adaptive" else 1.)):
+        raise ValueError("adaptive_tolerance must be a positive fraction at most NRMSE_TARGET.")
+    return rule, float(base)
+
+
+def _calibration_lines(shape):
+    """Two short, contiguous segments per center line, without a second read at any site."""
+    segments = []
+    for axis, size in enumerate(shape):
+        width = min(33, size // 2)
+        for center in (size // 4, 3 * size // 4):
+            start = min(size - width, max(0, center - width // 2))
+            rc = np.tile(np.asarray(shape) // 2, (width, 1))
+            rc[:, axis] = np.arange(start, start + width)
+            segments.append(rc)
+    return segments
+
+
+def _relative_noise(segments, pilot):
+    """Estimate additive white-noise RMS from robust fourth differences, in observed RMS units."""
+    scale = np.sqrt(np.mean(np.abs(pilot)**2))
+    if not scale:
+        return None
+    differences = np.concatenate([np.diff(segment, n=4) for segment in segments])
+    median_factor = np.sqrt(np.log(2.)) if np.iscomplexobj(pilot) else 0.6744897501960817
+    return float(np.median(abs(differences)) / (np.sqrt(70.) * median_factor * scale))
+
+
+def _independent_probes(grid, mask, stage, room):
+    """Use spatial strata and extra edge strips, without prediction values or ensemble scores."""
+    from scipy.spatial import cKDTree
+    side = next((n for n in (12, 10, 8, 6, 4) if n*n+2*n <= room), 0)
+    if not side:
+        return np.empty((0, 2), int)
+    rng = np.random.default_rng([6941, stage])
+    cells = np.indices((side, side)).reshape(2, -1).T[:, None, :]
+    candidates = [(cells + rng.random((len(cells), 8, 2))) / side]
+    for axis in (0, 1):
+        for upper in (False, True):
+            strip = rng.random((side//2, 8, 2))
+            strip[..., axis] *= .05
+            if upper:
+                strip[..., axis] = 1. - strip[..., axis]
+            strip[..., 1-axis] += np.arange(side//2)[:, None]
+            strip[..., 1-axis] /= side//2
+            candidates.append(strip)
+    rc = np.floor(np.vstack(candidates) * mask.shape).astype(int)
+    step = np.array([grid.dy, grid.dx])
+    distance = cKDTree(np.argwhere(mask)*step).query(rc*step)[0]
+    chosen = set()
+    result = []
+    for group, order in zip(rc, np.argsort(-distance, axis=1, kind="stable")):
+        for idx in order:
+            point = tuple(group[idx])
+            if not mask[point] and point not in chosen:
+                chosen.add(point)
+                result.append(point)
+                break
+    return np.asarray(result, int).reshape(-1, 2)
+
+
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                   order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None,
-                  early_local=None, adaptive_order=None, detail_analysis=None, smoothing=None, budget_control=None):
+                  early_local=None, adaptive_order=None, detail_analysis=None, smoothing=None, budget_control=None,
+                  joint_stopping=None, adaptive_tolerance=None):
     """Run Joint Scan with optional enforcement of the cumulative measurement limit."""
+    rule, base_tol = _stopping_settings(joint_stopping, adaptive_tolerance, mode)
+    adaptive = rule == "adaptive"
+    primary_tol, confirm_tol = (.001, .001) if rule == "strict" else (JOINT_ERROR, NRMSE_TARGET)
+    relative_noise = None
+    calibration_n = 0
     controlled = _resolve_budget_control(budget_control)
     detail_analysis = _resolve_detail_analysis(detail_analysis)
     smoothing = _resolve_smoothing(smoothing)
@@ -2522,7 +2609,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     def score(surface,q):
         return _relative_error(surface(points=grid.unit_rc(q)),z[tuple(q.T)]) if len(q) else None
 
-    def checkpoint(surface,label,q,err,noise_rms=None,corrected=None, *, transfer=None):
+    def checkpoint(surface,label,q,err,noise_rms=None,corrected=None, *, transfer=None, gate=None):
+        nonlocal checks
         nonlocal previous,limit,nominal_limit,radial_order,checked_surface,last_probes
         field = surface(shape)
         idx = tuple(q.T) if len(q) else None
@@ -2549,6 +2637,23 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 limit = nominal_limit
         stable = delta is not None and delta<=FMAX_REL_TOL
         previous = freq
+        validation = np.empty((0, 2), int)
+        validation_error = None
+        decision = None
+        if adaptive and stable and gate and relative_noise is not None:
+            eligible = (corrected is not None and corrected <= base_tol
+                        if gate == "smooth" else err is not None and err <= primary_tol)
+            if eligible:
+                decision = False
+                fresh = _independent_probes(grid, mask, stage, min(checks, limit-count(), mask.size-count()))
+                if len(fresh) >= 24:
+                    # Freeze the surface and its predictions before requesting any validation readings.
+                    predicted = surface(points=grid.unit_rc(fresh))
+                    read(fresh)
+                    checks -= len(fresh)
+                    validation = fresh
+                    validation_error = _relative_error(predicted, z[tuple(fresh.T)])
+                    decision = validation_error is not None and validation_error <= primary_tol
         coords = np.vstack(batches)
         before = count()-len(coords)
         feedback = dict(prior_rmse={},feedback_rmse={},feedback_n=0,feedback_source="none",
@@ -2566,12 +2671,20 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  available=max(0,limit-before) if controlled else None,
                  budget_overrun=max(0,count()-limit) if controlled else None,
                  **feedback)
+        h.update(joint_stopping=rule, adaptive_tolerance=base_tol if adaptive else None,
+                 calibration_n=calibration_n if stage == 2 else 0,
+                 estimated_noise_ratio=relative_noise, prediction_tolerance=primary_tol if stage>1 else None,
+                 confirmation_tolerance=confirm_tol if stage>1 else None, validation_n=len(validation),
+                 validation_nrmse=validation_error, validation_pass=decision,
+                 validation_coords=validation, checked=len(q)+len(validation))
         if transfer is not None:
             h.update(transfer)
         _record_stage(history, h, times, detail_analysis)
         if on_stage:
             on_stage(h)
-        return stable and err is not None and err<=JOINT_ERROR
+        if adaptive:
+            return decision is True
+        return stable and err is not None and err<=primary_tol
 
     # Fit the pilot on a physical rectangle, then check both central profiles.
     stage,batches = 1,[]
@@ -2602,7 +2715,20 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     read(q)
     err = score(surface,np.vstack(batches))
     label = "pilot verification"
-    accepted = checkpoint(surface,label,q,err)
+    if adaptive:
+        segments = _calibration_lines(shape)
+        sites = np.unique(np.vstack(segments), axis=0)
+        sites = sites[~mask[tuple(sites.T)]]
+        if len(sites)+24 <= min(checks, limit-count()):
+            read(sites)
+            calibration_n = len(sites)
+            checks -= calibration_n
+            relative_noise = _relative_noise([z[tuple(rc.T)] for rc in segments], values)
+        if relative_noise is not None:
+            primary_tol = confirm_tol = min(NRMSE_TARGET, float(np.hypot(base_tol, relative_noise)))
+        else:
+            primary_tol = confirm_tol = base_tol
+    accepted = checkpoint(surface,label,q,err,gate=err is not None and err<1.e-10)
     bw,crest,_,_ = np.array(lines).T
     active = np.array([np.ptp(values,axis=j).any() or crest[j]>0 for j in (0,1)])
     noisy,tail_weight = _profile_policy(lines)
@@ -2641,10 +2767,10 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
             signal = np.mean(abs(observed)**2)-sigma**2
             corrected = (np.sqrt(max(0.,np.mean(abs(residual)**2)-sigma**2)/signal)
                          if signal>0 else None)
-            checkpoint(surface,label,q,score(surface,q),sigma,corrected)
+            passed = checkpoint(surface,label,q,score(surface,q),sigma,corrected,gate="smooth" if stage==4 else None)
             change = history[-1]["frequency_change"]
             if (stage==4 and change is not None and change<=FMAX_REL_TOL
-                    and corrected is not None and corrected<=NRMSE_TARGET):
+                    and (passed if adaptive else corrected is not None and corrected<=confirm_tol)):
                 reason = "noise confirmed"
     elif accepted and err<1.e-10:
         reason = "stable"
@@ -2661,9 +2787,10 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 q = probes(16 if nominal_limit<4000 else 32)
                 read(q)
                 err = score(surface,q)
-                passed = checkpoint(surface,label,q,err)
+                passed = checkpoint(surface,label,q,err,gate=True)
                 delta = history[-1]["frequency_change"]
-                if passed or (delta is not None and delta<=FMAX_REL_TOL and err is not None and err<=NRMSE_TARGET):
+                if passed or (not adaptive and delta is not None and delta<=FMAX_REL_TOL
+                              and err is not None and err<=confirm_tol):
                     reason = "confirmed"
                     break
                 confirm = False
@@ -2808,10 +2935,11 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 q = q[1::2]
                 err = score(surface,q)
                 label = f"cross spline {degree}" + (" power" if power else "")
-            done = checkpoint(surface,label,q,err,transfer=transfer)
+            gate = not local or stage >= original_min_stage or (stage >= local_min_stage and len(q) >= 16)
+            done = checkpoint(surface,label,q,err,transfer=transfer,gate=gate)
             change = history[-1]["frequency_change"]
-            noisy_pass = (noisy and local and change is not None and change <= FMAX_REL_TOL
-                          and err is not None and err <= NRMSE_TARGET)
+            noisy_pass = (not adaptive and noisy and local and change is not None and change <= FMAX_REL_TOL
+                          and err is not None and err <= confirm_tol)
             # An early exit needs both tests on a genuine refinement. Do not freeze a
             # still-changing surface by scheduling a premature confirmation batch.
             if local and stage < original_min_stage:
@@ -2820,7 +2948,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
             if done or noisy_pass:
                 reason = "stable"
                 break
-            confirm = err is not None and err<=NRMSE_TARGET
+            confirm = (err is not None and err<=confirm_tol
+                       and (not adaptive or history[-1]["validation_pass"] is not False))
     if reuse and surface is checked_surface:
         field = history[-1]["mu_map"].copy(order="K")
         if last_probes is not None:
@@ -2844,6 +2973,9 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         final_grid=final,frequency_note=None if f else "No usable spectrum",energy_fraction=fraction,
         joint_surface=surface,joint_method=label,cubic_backend=cubic_backend,joint_reuse=reuse,
         early_local=early_local,adaptive_order=adaptive_order,smoothing=smoothing if smooth else None,
+        joint_stopping=rule, adaptive_tolerance=base_tol if adaptive else None,
+        calibration_n=calibration_n, validation_n=sum(h["validation_n"] for h in history),
+        estimated_noise_ratio=relative_noise, prediction_tolerance=primary_tol,
         local_min_stage=local_min_stage if local and not smooth else None,
         accelerated_final=field,scan_order=order,order_scope=scope,
         scan_center=origin,turn_spacing=spacing,order_name=SCAN_ORDER_NAMES[order],model=model)
@@ -2856,6 +2988,8 @@ def _joint_detail(scan, model_id, configs, members, center, policy, rate, target
     last = hist[-1]
     # Keep the last check batch out of the initial raw ensemble for paired refit comparisons.
     extra = last["batches"][-1] if last["checked"] else np.empty((0,2),int)
+    if last["calibration_n"] and not last["validation_n"] and last["checked"]:
+        extra = np.vstack(last["batches"][-2:])
     last.update(n_fmax_extra=len(extra),fmax_groups=[extra] if len(extra) else [])
     if len(extra):
         last["fit_coords"] = last["fit_coords"][:-len(extra)]
@@ -3526,6 +3660,8 @@ def scan_summary(result):
     summary.update(audit=result.get("audit"),stop_reason=result.get("stop_reason"))
     summary["k"] = summary["oversampling_factor"]
     for key in ("early_local","adaptive_order","local_min_stage","smoothing",
+                "joint_stopping","adaptive_tolerance","estimated_noise_ratio","prediction_tolerance",
+                "calibration_n","validation_n",
                 "n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
                 "f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
                 "fmax_check_ratio", "fmax_pilot_n", "fmax_change_pct", "fmax_status", "fmax_checkpoint",
@@ -3791,7 +3927,8 @@ def plot_frequency_diagnostics(scan):
         for side in ("bottom","left"):
             ax.spines[side].set_color("#A7B7C8")
         ax.grid(color="#E2E9EE",linewidth=.65)
-    for m,color,label in ((before,"#526D8E","Initial training"),(extra,brown,"Frequency checks")):
+    extra_label = "Final checks" if scan.get("joint_stopping") == "adaptive" else "Frequency checks"
+    for m,color,label in ((before,"#526D8E","Initial training"),(extra,brown,extra_label)):
         if m.any():
             xy = g.xy(np.argwhere(m))
             a.scatter(*xy.T,s=max(2,min(12,15000/len(xy))),color=color,alpha=.88,
@@ -4196,7 +4333,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                   regression_model, rbf_configs, center_check, threshold_cost, roughness_guard,
                   threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
                   function_name=None, truth_reader=None, budget_control=None, fmax_refit=0, compare_refit=False, fmax_mode=0, fmax_budget=2048,
-                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, detail_analysis=None, smoothing=None):
+                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, detail_analysis=None, smoothing=None,
+                  joint_stopping=None, adaptive_tolerance=None):
     known = scan_mode == 1
     function_name = function_name or FUNCTION_NAMES[option]
     independent = known and truth_reader is not None
@@ -4222,6 +4360,16 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
             changes = [f"{label} {h[key]:.5g}" if h[key] is not None else f"{label} —"
                        for key, label in stage_change_columns(value_type)]
             print("    Change from previous stage  |  " + "  |  ".join(changes))
+        if h.get("estimated_noise_ratio") is not None and h["stage"] == 2:
+            print(f"    Adaptive base {100*h['adaptive_tolerance']:.3g}% | "
+                  f"Noise estimate {100*h['estimated_noise_ratio']:.3g}% of pilot RMS | "
+                  f"Prediction tolerance {100*h['prediction_tolerance']:.3g}% | "
+                  f"Calibration readings {h['calibration_n']}")
+        if h.get("validation_pass") is not None:
+            value = h["validation_nrmse"]
+            label = "unavailable" if value is None else f"{100*value:.4g}%"
+            print(f"    Independent checks {h['validation_n']} | NRMSE {label} | "
+                  f"{'passed' if h['validation_pass'] else 'not verified'}")
         if h.get("transfer_n"):
             scores = h["transfer_nrmse"]
 
@@ -4244,7 +4392,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
     if joint:
         scan = _joint_sample(grid,value_type,acquire,regression_model,phase_correction,rbf_configs,
                              energy_fraction,scan_order,order_scope,scan_center,turn_spacing,fmax_budget,report,
-                             detail_analysis=detail_analysis, smoothing=smoothing, budget_control=controlled)
+                             detail_analysis=detail_analysis, smoothing=smoothing, budget_control=controlled,
+                             joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance)
         scan["joint_spectrum"] = scan["history"][-1]["mu_map"]
         _joint_detail(scan,regression_model,rbf_configs,known and value_type=="complex",
                       center_mode,threshold_policy,dynamic_rate,target_ratio,fmax_budget)
@@ -4295,7 +4444,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                 n_acquired=scan["n_measured"], n_reference_extra=0)
     if antenna is not None:
         scan["antenna"] = scan["history"][-1]["antenna"] = antenna
-    print(f"  {scan['n_fit']:,} training points + {scan['n_fmax_extra']:,} frequency probes | {scan['fmax_status']}")
+    extra_label = "final checks" if scan.get("joint_stopping") == "adaptive" else "frequency probes"
+    print(f"  {scan['n_fit']:,} training points + {scan['n_fmax_extra']:,} {extra_label} | {scan['fmax_status']}")
     print(f"  Requested refit {REFIT_LABELS[fmax_refit]} | Applied option {scan['refit_kind']} | Final training points {scan['n_train_final']:,}")
     if known:
         scan["n_reference_extra"] = int(scan["mask"].size - (0 if independent else scan["n_measured"]))
@@ -4323,7 +4473,8 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False, _sources=None,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-                 fmax_refit=0, _compare_refit=False, budget_control=None, detail_analysis=None, smoothing=None):
+                 fmax_refit=0, _compare_refit=False, budget_control=None, detail_analysis=None, smoothing=None,
+                 joint_stopping=None, adaptive_tolerance=None):
     """Run validation (1) or measurement only (2). Return a mapping from function IDs to results.
 
     Set var_threshold="auto" to calibrate from initial readings, or supply a numeric initial threshold.
@@ -4370,7 +4521,7 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                          fmax_refit=fmax_refit,compare_refit=_compare_refit,budget_control=budget_control,
                          fmax_mode=fmax_mode, fmax_budget=fmax_budget,
                          function_name=_sources[n][2], truth_reader=_sources[n][3], detail_analysis=detail_analysis,
-                         smoothing=smoothing,
+                         smoothing=smoothing, joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance,
                          scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing)
         for n in options
     }
@@ -4414,7 +4565,8 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
                  threshold_policy=1, dynamic_rate=.5, target_ratio=1.,
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
-               fmax_refit=0,budget_control=None,detail_analysis=None,smoothing=None):
+               fmax_refit=0,budget_control=None,detail_analysis=None,smoothing=None,
+               joint_stopping=None, adaptive_tolerance=None):
     """Return runs[model ID][function ID]. Select both models (0), KNN (1) or RBF (2)."""
     choice = check_regressor(regression_model, allow_both=True)
     models = (1,2) if choice==0 else (choice,)
@@ -4428,6 +4580,7 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
     runs = {}
     for model in models:
         runs[model] = run_selected(scan_mode, numbers, value_type, grid.shape,
+            joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance,
             smoothing=smoothing, detail_analysis=detail_analysis, scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
             x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,regression_scaling=grid.regression_scaling,
             budget_control=budget_control,fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
@@ -4536,7 +4689,9 @@ def stage_rows(cases):
                         record["feedback_"+name+"_rmse"]=h["feedback_rmse"].get(name)
                         record["target_"+name]=r["error_reference"].get(name)
                     for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun",
-                                "transfer_degree", "transfer_n", "checked"):
+                                "transfer_degree", "transfer_n", "checked", "joint_stopping", "adaptive_tolerance", "calibration_n",
+                                "estimated_noise_ratio", "prediction_tolerance", "confirmation_tolerance",
+                                "validation_n", "validation_nrmse", "validation_pass"):
                         record[key] = h.get(key)
                     record.update(_stage_change_fields(h))
                     for degree in (3, 5):
@@ -4557,6 +4712,9 @@ def comparison_rows(runs):
                 return 100*cal[key] if cal[key] is not None else None
             row = dict(option=number, function=s["function_name"], model=s["model_name"],
                        regression_scaling=s["regression_scaling"],smoothing=s.get("smoothing"),
+                       joint_stopping=s.get("joint_stopping"),adaptive_tolerance=s.get("adaptive_tolerance"),
+                       estimated_noise_ratio=s.get("estimated_noise_ratio"),prediction_tolerance=s.get("prediction_tolerance"),
+                       calibration_n=s.get("calibration_n"),validation_n=s.get("validation_n"),
                        scan_order=s["scan_order"],order_scope=s["order_scope"],fresh_reads=s["fresh_reads"],
                        scan_center_x=s["scan_center"][0],scan_center_y=s["scan_center"][1],
                        turn_spacing=s["turn_spacing"],
@@ -4645,6 +4803,11 @@ def _save_arrays(item, path):
     """Save readings and grid coordinates. Omit reference entries when ground truth is unavailable."""
     arrays = {name:item[name] for name in ("mask","measured","coords","coords_xy","stages",
                                           "prediction","reconstruction","variance")}
+    if "joint_stopping" in item:
+        for key in ("joint_stopping", "adaptive_tolerance", "prediction_tolerance", "estimated_noise_ratio",
+                    "validation_n", "calibration_n"):
+            arrays[key] = item[key] if item[key] is not None else np.nan
+        arrays["validation_coords"] = np.vstack([h["validation_coords"] for h in item["history"]])
     arrays["budget_control"] = item["controlled"]
     arrays["budget_limit"] = item["budget"] if item["controlled"] else np.nan
     arrays["refit_s"]=item["timing"]["refit"]
@@ -4800,7 +4963,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             function_modes=None, functions=None, raster_scan=False,
             scan_order=0, order_scope="all", scan_center=None, turn_spacing=None,
             verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=None, fmax_budget=2048,
-            fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None, detail_analysis=None, smoothing=None):
+            fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None, detail_analysis=None, smoothing=None,
+            joint_stopping=None, adaptive_tolerance=None):
     """Run both modes where possible (0), validation (1) or measurement only (2).
 
     Set scan_order to "rings" (1), "spiral" (2) or "raster" (3). Order 0 keeps the
@@ -4810,6 +4974,9 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
     Use report["raster_results"][mode][function]["measured"] for the raw spatial array.
     With the standard adaptive settings, budget_control=False removes the overall measurement
     cap. Joint Scan still uses its pilot, verification batches and convergence rules.
+    Use joint_stopping="adaptive" for independent verification and noise-aware tolerances.
+    The adaptive base defaults to .0075 for real data and .003 for complex data.
+    Pass adaptive_tolerance as a fraction to override it. The strict rule uses .001.
     Set smoothing to "qr", "svd" or "direct_svd" to override JOINT_SMOOTHING for the noise branch.
     Set detail_analysis=True to compute image changes, or leave it unset to follow DETAIL_ANALYSIS.
     Override the mode per function with function_modes={1:1, 2:2, 3:0}.
@@ -4862,7 +5029,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
                     settings=settings,energy_fraction=energy_fraction,_sources=sources,
                     fmax_mode=fmax_mode,fmax_budget=fmax_budget,
                     fmax_refit=fmax_refit,_compare_refit=compare_refit,budget_control=budget_control,
-                    compute_k10=compute_k10, detail_analysis=detail_analysis, smoothing=smoothing)
+                    compute_k10=compute_k10, detail_analysis=detail_analysis, smoothing=smoothing,
+                    joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance)
                 for c,policies in part.items():
                     for p,models in policies.items():
                         target = group.setdefault(c,{}).setdefault(p,{})
@@ -4935,7 +5103,8 @@ def run_configured(**overrides):
         energy_fraction=ENERGY_FRACTION,fmax_mode=FMAX_MODE,fmax_budget=FMAX_BUDGET,
         budget_control=BUDGET_CONTROL,settings=antenna_settings(),custom_function=CUSTOM_FUNCTION,device_function=DEVICE_FUNCTION,
         compute_k10=PREDICT_K10,verbose=VERBOSE,csv_path=CSV_PATH,stage_csv_path=STAGE_CSV_PATH,
-        data_dir=DATA_DIR,detail_analysis=DETAIL_ANALYSIS,smoothing=JOINT_SMOOTHING)
+        data_dir=DATA_DIR,detail_analysis=DETAIL_ANALYSIS,smoothing=JOINT_SMOOTHING,
+        joint_stopping=JOINT_STOPPING,adaptive_tolerance=ADAPTIVE_TOLERANCE)
     configuration.update(overrides)
     if configuration["custom_function"] is example_function and configuration["value_type"] != VALUE_TYPE:
         configuration["custom_function"] = None
@@ -4985,7 +5154,8 @@ def benchmark_summary(rows):
 
 
 def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, regression_scaling=None,
-                         detail_analysis=None, smoothing=None, budget_control=None):
+                         detail_analysis=None, smoothing=None, budget_control=None,
+                         joint_stopping=None, adaptive_tolerance=None):
     """Repeat the accelerated scan with both regressors, omitting unused raw ensemble maps."""
     _check_benchmark_id(n)
     grid = input_grid(n, mode, x_range=x_range, y_range=y_range, f_prior=f_prior,
@@ -4997,7 +5167,8 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
             return read(*grid.xy(rc).T)
         scan = _joint_sample(grid,mode,acquire,model,4,RBF_MEMBERS,.99,
                              0,"all",None,None,2048,detail_analysis=detail_analysis,smoothing=smoothing,
-                             budget_control=budget_control)
+                             budget_control=budget_control, joint_stopping=joint_stopping,
+                             adaptive_tolerance=adaptive_tolerance)
         count = scan["n_measured"]
         if count!=scan["mask"].sum() or count!=len(np.unique(scan["coords"],axis=0)):
             raise RuntimeError("Measurement count mismatch")
@@ -5017,9 +5188,12 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
         key = dict(option=n, model=MODEL_NAMES[model], value_type=mode,regression_scaling=grid.regression_scaling,
                    x0=grid.x[0],x1=grid.x[-1],y0=grid.y[0],y1=grid.y[-1],dx=grid.dx,dy=grid.dy,
                    early_local=scan["early_local"], adaptive_order=scan["adaptive_order"],
-                   cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"], smoothing=scan["smoothing"])
+                   cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"], smoothing=scan["smoothing"],
+                   joint_stopping=scan["joint_stopping"], adaptive_tolerance=scan["adaptive_tolerance"])
         row = dict(**key,ny=grid.ny,nx=grid.nx,k10_ny=target.ny,k10_nx=target.nx,
                    measured=count,avoidance_pct=100*scan["avoidance_ratio"],
+                   calibration_n=scan["calibration_n"],validation_n=scan["validation_n"],
+                   estimated_noise_ratio=scan["estimated_noise_ratio"],prediction_tolerance=scan["prediction_tolerance"],
                    stages=len(scan["history"]),local_min_stage=scan["local_min_stage"],
                    f_max=scan["f_max"],truth_f_max=freq,frequency_error_pct=scan["f_max_relative_error_pct"],
                    stop=scan["stop_reason"],**scan["audit"])
@@ -5029,6 +5203,9 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
                                budget_control=scan["controlled"],budget_limit=h["budget"],
                                working_ny=h["working_shape"][0],working_nx=h["working_shape"][1],
                                new=h["new_measured"],checked=h["checked"],transfer_degree=h.get("transfer_degree"),
+                               calibration_n=h["calibration_n"],validation_n=h["validation_n"],
+                               validation_pass=h["validation_pass"], validation_nrmse=h["validation_nrmse"],
+                               estimated_noise_ratio=h["estimated_noise_ratio"],prediction_tolerance=h["prediction_tolerance"],
                                transfer_n=h.get("transfer_n",0),
                                f_max=h["stage_fmax"],change=h["frequency_change"],check=h["check_nrmse"],
                                nrmse=_relative_error(h["mu_map"],truth),
@@ -5057,7 +5234,8 @@ def _smoothing_map_times(scan, shape, orders):
 
 
 def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None, y_range=None, f_prior=None,
-                    regression_scaling=None, smoothing=None, budget_control=None):
+                    regression_scaling=None, smoothing=None, budget_control=None,
+                    joint_stopping=None, adaptive_tolerance=None):
     """Simulate 40 dB readings. Use smoothing="all" to compare methods on identical noisy fields.
 
     The controller sees only the requested samples. The common k=10 reference is for scoring.
@@ -5097,7 +5275,8 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
             start = perf_counter()
             scan = _joint_sample(grid,"complex",acquire,model,4,RBF_MEMBERS,.99,0,"all",None,None,2048,
                                  smoothing=method, detail_analysis=False if len(methods)>1 else None,
-                                 budget_control=budget_control)
+                                 budget_control=budget_control, joint_stopping=joint_stopping,
+                                 adaptive_tolerance=adaptive_tolerance)
             pred = scan["joint_surface"](shape)
             processing_ms = 1000*(perf_counter()-start-scan["timing"]["acquisition"])
             valid = (abs(pred)>0)&(abs(truth)>0)
@@ -5109,6 +5288,10 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
             row = dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
                        budget_control=scan["controlled"],budget_limit=scan["budget"],
                        smoothing_requested=method,smoothing=scan["smoothing"],processing_ms=processing_ms,
+                       joint_stopping=scan["joint_stopping"],adaptive_tolerance=scan["adaptive_tolerance"],
+                       validation_n=scan["validation_n"],calibration_n=scan["calibration_n"],
+                       validation_nrmse=last["validation_nrmse"],validation_pass=last["validation_pass"],
+                       estimated_noise_ratio=scan["estimated_noise_ratio"],prediction_tolerance=scan["prediction_tolerance"],
                        regression_scaling=grid.regression_scaling,
                        error=error,amp=_rmse(abs(pred),abs(truth)),
                        amplitude_nrmse_pct=100*_relative_error(abs(pred),abs(truth)),
@@ -5891,6 +6074,10 @@ def main():
     parser.add_argument("--route-stage",type=int,choices=range(1,8),default=ROUTE_STAGE)
     parser.add_argument("--compare-smoothing", action="store_true",
                         help="Run only the 40 dB smoothing comparison on simulated complex cases 6-12")
+    parser.add_argument("--joint-stopping", choices=JOINT_STOPPING_RULES, default=JOINT_STOPPING,
+                        help="Joint Scan stopping rule. Only adaptive uses independent spatial validation.")
+    parser.add_argument("--adaptive-tolerance", type=float, default=ADAPTIVE_TOLERANCE,
+                        help="Override the adaptive base as a fraction. Defaults to 0.0075 for real data and 0.003 for complex data.")
     parser.add_argument("--joint-smoothing", choices=SMOOTHING_METHODS, default=JOINT_SMOOTHING,
                         help="Smoother used only when the joint controller detects noise")
     parser.add_argument("--regression-scaling", choices=("minmax","standard","isotropic"),
@@ -5927,7 +6114,8 @@ def main():
         models = (args.model,) if args.model else BENCHMARK_MODELS
         rows = compare_smoothing(models=models, x_range=args.x_range, y_range=args.y_range,
                                  f_prior=args.f_prior, regression_scaling=args.regression_scaling,
-                                 budget_control=args.budget_control)
+                                 budget_control=args.budget_control, joint_stopping=args.joint_stopping,
+                                 adaptive_tolerance=args.adaptive_tolerance)
         path = args.output/"smoothing_40db.csv"
         save_comparison(rows, path)
         print("Comparison saved to", path.resolve())
@@ -5952,6 +6140,7 @@ def main():
     prefix = SCAN_ORDER_KEYS[args.scan_order] + "_" if args.raster else ""
     report=run_configured(raster_scan=args.raster,x_range=args.x_range,y_range=args.y_range,f_prior=args.f_prior,
            regression_scaling=args.regression_scaling,smoothing=args.joint_smoothing,
+           joint_stopping=args.joint_stopping,adaptive_tolerance=args.adaptive_tolerance,
            detail_analysis=args.detail_analysis,
            budget_control=args.budget_control,fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
            refit_csv_path=(REFIT_CSV_PATH or args.output/"refit_comparison.csv") if args.compare_refit else None,
@@ -6016,7 +6205,12 @@ def main():
         pct=f"{a:.2f}%" if a is not None else "Unavailable"
         print(r["scan_name"], r["option"], r["model"], r["center"], r["policy"], r["measured"],"points",pct,
               f"{r['compute_s']:.3f} s")
-        print(f"  {r['n_fit']} original training points + {r['n_fmax_extra']} frequency probes | {r['n_train_final']} final training points | Initial f_max {r['fmax_before']} | {r['fmax_status']}")
+        extra_label = "final checks" if r.get("joint_stopping") == "adaptive" else "frequency probes"
+        print(f"  {r['n_fit']} original training points + {r['n_fmax_extra']} {extra_label} | {r['n_train_final']} final training points | Initial f_max {r['fmax_before']} | {r['fmax_status']}")
+        if r.get("joint_stopping") == "adaptive":
+            print(f"  Calibration readings {r['calibration_n']} | Independent checks {r['validation_n']} | "
+                  f"Adaptive base {100*r['adaptive_tolerance']:.4g}% | "
+                  f"Raw prediction tolerance {100*r['prediction_tolerance']:.4g}%")
         if r["scan_mode"]==1:
             print("  Accelerated prediction",r["interpolation"],"| final / k10 NRMSE",r["nrmse_final"],r["nrmse_k10"],
                   "| truth avoidance (%)",r["truth_avoidance_pct"],"| strict pass",r["strict_pass"])

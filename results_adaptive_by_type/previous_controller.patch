@@ -1,0 +1,99 @@
+--- scan_7stage_retrain.py
++++ scan_7stage_retrain.py
+@@ -86,8 +86,7 @@
+ JOINT_ADAPTIVE_ORDER = False # Set True to select cubic or quintic transfer on fresh probes.
+ JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
+ JOINT_STOPPING = "baseline"  # "baseline", "strict" (0.1%), or "adaptive" (noise estimate and independent checks).
+-ADAPTIVE_TOLERANCE_BY_TYPE = {"real": .0075, "complex": .003}
+-ADAPTIVE_TOLERANCE = None    # None selects by data type. A fraction overrides both defaults for adaptive stopping.
++ADAPTIVE_TOLERANCE = .003    # Noise-free prediction allowance as a fraction. The output accuracy target stays at 1%.
+ BUDGET_CONTROL = True       # False removes the cumulative reading cap while keeping Joint Scan active.
+ MIN_AVOIDANCE = .50
+ TARGET_AVOIDANCE = .60
+@@ -2447,19 +2446,11 @@
+ JOINT_STOPPING_RULES = ("baseline", "strict", "adaptive")
+ 
+ 
+-def _stopping_settings(rule, base, value_type=None):
++def _stopping_settings(rule, base):
+     rule = JOINT_STOPPING if rule is None else rule
++    base = ADAPTIVE_TOLERANCE if base is None else base
+     if rule not in JOINT_STOPPING_RULES:
+         raise ValueError(f"joint_stopping must be one of {JOINT_STOPPING_RULES}.")
+-    if base is None:
+-        base = ADAPTIVE_TOLERANCE
+-    if base is None:
+-        if rule != "adaptive":
+-            return rule, .001 if rule == "strict" else JOINT_ERROR
+-        kind = VALUE_TYPE if value_type is None else value_type
+-        if kind not in ADAPTIVE_TOLERANCE_BY_TYPE:
+-            raise ValueError('Set value_type to "real" or "complex".')
+-        base = ADAPTIVE_TOLERANCE_BY_TYPE[kind]
+     if (isinstance(base, (bool, np.bool_)) or not isinstance(base, (int, float, np.number))
+             or not np.isrealobj(base) or not 0 < base <= (NRMSE_TARGET if rule == "adaptive" else 1.)):
+         raise ValueError("adaptive_tolerance must be a positive fraction at most NRMSE_TARGET.")
+@@ -2527,7 +2518,7 @@
+                   early_local=None, adaptive_order=None, detail_analysis=None, smoothing=None, budget_control=None,
+                   joint_stopping=None, adaptive_tolerance=None):
+     """Run Joint Scan with optional enforcement of the cumulative measurement limit."""
+-    rule, base_tol = _stopping_settings(joint_stopping, adaptive_tolerance, mode)
++    rule, base_tol = _stopping_settings(joint_stopping, adaptive_tolerance)
+     adaptive = rule == "adaptive"
+     primary_tol, confirm_tol = (.001, .001) if rule == "strict" else (JOINT_ERROR, NRMSE_TARGET)
+     relative_noise = None
+@@ -2671,8 +2662,7 @@
+                  available=max(0,limit-before) if controlled else None,
+                  budget_overrun=max(0,count()-limit) if controlled else None,
+                  **feedback)
+-        h.update(joint_stopping=rule, adaptive_tolerance=base_tol if adaptive else None,
+-                 calibration_n=calibration_n if stage == 2 else 0,
++        h.update(joint_stopping=rule, calibration_n=calibration_n if stage == 2 else 0,
+                  estimated_noise_ratio=relative_noise, prediction_tolerance=primary_tol if stage>1 else None,
+                  confirmation_tolerance=confirm_tol if stage>1 else None, validation_n=len(validation),
+                  validation_nrmse=validation_error, validation_pass=decision,
+@@ -4361,8 +4351,7 @@
+                        for key, label in stage_change_columns(value_type)]
+             print("    Change from previous stage  |  " + "  |  ".join(changes))
+         if h.get("estimated_noise_ratio") is not None and h["stage"] == 2:
+-            print(f"    Adaptive base {100*h['adaptive_tolerance']:.3g}% | "
+-                  f"Noise estimate {100*h['estimated_noise_ratio']:.3g}% of pilot RMS | "
++            print(f"    Noise estimate {100*h['estimated_noise_ratio']:.3g}% of pilot RMS | "
+                   f"Prediction tolerance {100*h['prediction_tolerance']:.3g}% | "
+                   f"Calibration readings {h['calibration_n']}")
+         if h.get("validation_pass") is not None:
+@@ -4689,7 +4678,7 @@
+                         record["feedback_"+name+"_rmse"]=h["feedback_rmse"].get(name)
+                         record["target_"+name]=r["error_reference"].get(name)
+                     for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun",
+-                                "transfer_degree", "transfer_n", "checked", "joint_stopping", "adaptive_tolerance", "calibration_n",
++                                "transfer_degree", "transfer_n", "checked", "joint_stopping", "calibration_n",
+                                 "estimated_noise_ratio", "prediction_tolerance", "confirmation_tolerance",
+                                 "validation_n", "validation_nrmse", "validation_pass"):
+                         record[key] = h.get(key)
+@@ -4975,8 +4964,7 @@
+     With the standard adaptive settings, budget_control=False removes the overall measurement
+     cap. Joint Scan still uses its pilot, verification batches and convergence rules.
+     Use joint_stopping="adaptive" for independent verification and noise-aware tolerances.
+-    The adaptive base defaults to .0075 for real data and .003 for complex data.
+-    Pass adaptive_tolerance as a fraction to override it. The strict rule uses .001.
++    The clean adaptive_tolerance is a fraction, e.g. .003 for 0.3%. The strict rule uses .001.
+     Set smoothing to "qr", "svd" or "direct_svd" to override JOINT_SMOOTHING for the noise branch.
+     Set detail_analysis=True to compute image changes, or leave it unset to follow DETAIL_ANALYSIS.
+     Override the mode per function with function_modes={1:1, 2:2, 3:0}.
+@@ -6077,7 +6065,7 @@
+     parser.add_argument("--joint-stopping", choices=JOINT_STOPPING_RULES, default=JOINT_STOPPING,
+                         help="Joint Scan stopping rule. Only adaptive uses independent spatial validation.")
+     parser.add_argument("--adaptive-tolerance", type=float, default=ADAPTIVE_TOLERANCE,
+-                        help="Override the adaptive base as a fraction. Defaults to 0.0075 for real data and 0.003 for complex data.")
++                        help="Noise-free prediction tolerance as a fraction (0.003 means 0.3%%).")
+     parser.add_argument("--joint-smoothing", choices=SMOOTHING_METHODS, default=JOINT_SMOOTHING,
+                         help="Smoother used only when the joint controller detects noise")
+     parser.add_argument("--regression-scaling", choices=("minmax","standard","isotropic"),
+@@ -6209,7 +6197,6 @@
+         print(f"  {r['n_fit']} original training points + {r['n_fmax_extra']} {extra_label} | {r['n_train_final']} final training points | Initial f_max {r['fmax_before']} | {r['fmax_status']}")
+         if r.get("joint_stopping") == "adaptive":
+             print(f"  Calibration readings {r['calibration_n']} | Independent checks {r['validation_n']} | "
+-                  f"Adaptive base {100*r['adaptive_tolerance']:.4g}% | "
+                   f"Raw prediction tolerance {100*r['prediction_tolerance']:.4g}%")
+         if r["scan_mode"]==1:
+             print("  Accelerated prediction",r["interpolation"],"| final / k10 NRMSE",r["nrmse_final"],r["nrmse_k10"],
