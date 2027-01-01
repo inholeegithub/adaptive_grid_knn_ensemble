@@ -1,0 +1,16 @@
+{
+  "selection": {
+    "pairs": 6000,
+    "same_stage2_hashes": 6000,
+    "threshold_outcomes": 54000,
+    "distinct_complete_paths": 8000,
+    "threshold_050_previously_rerun": 6000
+  },
+  "confirmation": {
+    "pairs": 7200,
+    "same_stage2_hashes": 7200,
+    "threshold_outcomes": 64800,
+    "distinct_complete_paths": 9732,
+    "threshold_050_previously_rerun": 0
+  }
+}

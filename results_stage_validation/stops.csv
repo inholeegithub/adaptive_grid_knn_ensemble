@@ -1,0 +1,376 @@
+﻿cohort,policy,kind,snr,stage,stop,converged,n
+discovery,adaptive,complex,30,3,budget,0,32
+discovery,adaptive,complex,30,4,budget,0,2
+discovery,adaptive,complex,30,5,budget,0,2
+discovery,adaptive,complex,30,5,resolution or budget,0,2
+discovery,adaptive,complex,30,6,budget,0,100
+discovery,adaptive,complex,30,6,resolution or budget,0,4
+discovery,adaptive,complex,30,7,stage limit,0,458
+discovery,adaptive,complex,40,4,budget,0,8
+discovery,adaptive,complex,40,4,noise check failed,0,154
+discovery,adaptive,complex,40,7,stage limit,0,438
+discovery,adaptive,complex,50,3,budget,0,122
+discovery,adaptive,complex,50,4,budget,0,22
+discovery,adaptive,complex,50,5,budget,0,8
+discovery,adaptive,complex,50,5,stable,1,20
+discovery,adaptive,complex,50,6,budget,0,2
+discovery,adaptive,complex,50,6,stable,1,1
+discovery,adaptive,complex,50,7,stage limit,0,425
+discovery,adaptive,complex,clean,3,budget,0,102
+discovery,adaptive,complex,clean,4,budget,0,9
+discovery,adaptive,complex,clean,4,confirmed,1,26
+discovery,adaptive,complex,clean,4,resolution or budget,0,2
+discovery,adaptive,complex,clean,4,stable,1,6
+discovery,adaptive,complex,clean,5,budget,0,2
+discovery,adaptive,complex,clean,5,stable,1,41
+discovery,adaptive,complex,clean,6,budget,0,1
+discovery,adaptive,complex,clean,6,stable,1,6
+discovery,adaptive,complex,clean,7,stable,1,5
+discovery,adaptive,complex,clean,7,stage limit,0,400
+discovery,adaptive,real,30,7,stage limit,0,600
+discovery,adaptive,real,40,4,noise check failed,0,183
+discovery,adaptive,real,40,4,noise confirmed,1,1
+discovery,adaptive,real,40,7,stage limit,0,416
+discovery,adaptive,real,50,3,budget,0,69
+discovery,adaptive,real,50,4,budget,0,1
+discovery,adaptive,real,50,4,confirmed,1,48
+discovery,adaptive,real,50,4,noise check failed,0,4
+discovery,adaptive,real,50,4,stable,1,184
+discovery,adaptive,real,50,5,confirmed,1,2
+discovery,adaptive,real,50,5,stable,1,202
+discovery,adaptive,real,50,6,budget,0,1
+discovery,adaptive,real,50,6,confirmed,1,31
+discovery,adaptive,real,50,6,stable,1,11
+discovery,adaptive,real,50,7,confirmed,1,6
+discovery,adaptive,real,50,7,stable,1,2
+discovery,adaptive,real,50,7,stage limit,0,39
+discovery,adaptive,real,clean,3,budget,0,72
+discovery,adaptive,real,clean,4,confirmed,1,52
+discovery,adaptive,real,clean,4,noise check failed,0,2
+discovery,adaptive,real,clean,4,resolution or budget,0,4
+discovery,adaptive,real,clean,4,stable,1,232
+discovery,adaptive,real,clean,5,confirmed,1,1
+discovery,adaptive,real,clean,5,stable,1,170
+discovery,adaptive,real,clean,6,confirmed,1,36
+discovery,adaptive,real,clean,6,stable,1,9
+discovery,adaptive,real,clean,7,confirmed,1,3
+discovery,adaptive,real,clean,7,stage limit,0,19
+discovery,adaptive_spatial,complex,30,3,budget,0,32
+discovery,adaptive_spatial,complex,30,4,budget,0,2
+discovery,adaptive_spatial,complex,30,5,budget,0,2
+discovery,adaptive_spatial,complex,30,5,resolution or budget,0,2
+discovery,adaptive_spatial,complex,30,6,budget,0,100
+discovery,adaptive_spatial,complex,30,6,resolution or budget,0,4
+discovery,adaptive_spatial,complex,30,7,stage limit,0,458
+discovery,adaptive_spatial,complex,40,4,budget,0,8
+discovery,adaptive_spatial,complex,40,4,noise check failed,0,153
+discovery,adaptive_spatial,complex,40,4,noise confirmed,1,1
+discovery,adaptive_spatial,complex,40,7,stage limit,0,438
+discovery,adaptive_spatial,complex,50,3,budget,0,122
+discovery,adaptive_spatial,complex,50,4,budget,0,22
+discovery,adaptive_spatial,complex,50,5,budget,0,8
+discovery,adaptive_spatial,complex,50,5,stable,1,39
+discovery,adaptive_spatial,complex,50,6,budget,0,2
+discovery,adaptive_spatial,complex,50,6,stable,1,27
+discovery,adaptive_spatial,complex,50,7,stable,1,47
+discovery,adaptive_spatial,complex,50,7,stage limit,0,333
+discovery,adaptive_spatial,complex,clean,3,budget,0,102
+discovery,adaptive_spatial,complex,clean,4,budget,0,9
+discovery,adaptive_spatial,complex,clean,4,confirmed,1,26
+discovery,adaptive_spatial,complex,clean,4,resolution or budget,0,2
+discovery,adaptive_spatial,complex,clean,4,stable,1,6
+discovery,adaptive_spatial,complex,clean,5,budget,0,4
+discovery,adaptive_spatial,complex,clean,5,stable,1,47
+discovery,adaptive_spatial,complex,clean,6,stable,1,85
+discovery,adaptive_spatial,complex,clean,7,stable,1,31
+discovery,adaptive_spatial,complex,clean,7,stage limit,0,288
+discovery,adaptive_spatial,real,30,7,stage limit,0,600
+discovery,adaptive_spatial,real,40,4,noise check failed,0,136
+discovery,adaptive_spatial,real,40,4,noise confirmed,1,48
+discovery,adaptive_spatial,real,40,6,stable,1,1
+discovery,adaptive_spatial,real,40,7,stable,1,1
+discovery,adaptive_spatial,real,40,7,stage limit,0,414
+discovery,adaptive_spatial,real,50,3,budget,0,69
+discovery,adaptive_spatial,real,50,4,budget,0,1
+discovery,adaptive_spatial,real,50,4,confirmed,1,48
+discovery,adaptive_spatial,real,50,4,noise check failed,0,4
+discovery,adaptive_spatial,real,50,4,stable,1,184
+discovery,adaptive_spatial,real,50,5,confirmed,1,3
+discovery,adaptive_spatial,real,50,5,stable,1,200
+discovery,adaptive_spatial,real,50,6,budget,0,1
+discovery,adaptive_spatial,real,50,6,confirmed,1,29
+discovery,adaptive_spatial,real,50,6,stable,1,14
+discovery,adaptive_spatial,real,50,7,confirmed,1,8
+discovery,adaptive_spatial,real,50,7,stable,1,3
+discovery,adaptive_spatial,real,50,7,stage limit,0,36
+discovery,adaptive_spatial,real,clean,3,budget,0,72
+discovery,adaptive_spatial,real,clean,4,confirmed,1,52
+discovery,adaptive_spatial,real,clean,4,noise check failed,0,2
+discovery,adaptive_spatial,real,clean,4,resolution or budget,0,4
+discovery,adaptive_spatial,real,clean,4,stable,1,232
+discovery,adaptive_spatial,real,clean,5,confirmed,1,1
+discovery,adaptive_spatial,real,clean,5,stable,1,170
+discovery,adaptive_spatial,real,clean,6,confirmed,1,34
+discovery,adaptive_spatial,real,clean,6,stable,1,12
+discovery,adaptive_spatial,real,clean,7,confirmed,1,5
+discovery,adaptive_spatial,real,clean,7,stable,1,1
+discovery,adaptive_spatial,real,clean,7,stage limit,0,15
+holdout,adaptive,complex,30,3,budget,0,30
+holdout,adaptive,complex,30,4,budget,0,2
+holdout,adaptive,complex,30,4,resolution or budget,0,2
+holdout,adaptive,complex,30,6,budget,0,128
+holdout,adaptive,complex,30,6,resolution or budget,0,2
+holdout,adaptive,complex,30,7,stage limit,0,436
+holdout,adaptive,complex,40,3,budget,0,2
+holdout,adaptive,complex,40,4,budget,0,12
+holdout,adaptive,complex,40,4,noise check failed,0,162
+holdout,adaptive,complex,40,4,resolution or budget,0,2
+holdout,adaptive,complex,40,7,stage limit,0,422
+holdout,adaptive,complex,50,3,budget,0,116
+holdout,adaptive,complex,50,4,budget,0,34
+holdout,adaptive,complex,50,4,noise check failed,0,6
+holdout,adaptive,complex,50,4,resolution or budget,0,2
+holdout,adaptive,complex,50,5,budget,0,8
+holdout,adaptive,complex,50,5,stable,1,8
+holdout,adaptive,complex,50,6,budget,0,8
+holdout,adaptive,complex,50,6,stable,1,5
+holdout,adaptive,complex,50,7,stable,1,3
+holdout,adaptive,complex,50,7,stage limit,0,410
+holdout,adaptive,complex,clean,3,budget,0,93
+holdout,adaptive,complex,clean,4,budget,0,14
+holdout,adaptive,complex,clean,4,confirmed,1,30
+holdout,adaptive,complex,clean,4,noise check failed,0,4
+holdout,adaptive,complex,clean,4,resolution or budget,0,4
+holdout,adaptive,complex,clean,4,stable,1,7
+holdout,adaptive,complex,clean,5,budget,0,2
+holdout,adaptive,complex,clean,5,confirmed,1,1
+holdout,adaptive,complex,clean,5,stable,1,29
+holdout,adaptive,complex,clean,6,confirmed,1,2
+holdout,adaptive,complex,clean,6,stable,1,6
+holdout,adaptive,complex,clean,7,confirmed,1,4
+holdout,adaptive,complex,clean,7,stable,1,1
+holdout,adaptive,complex,clean,7,stage limit,0,403
+holdout,adaptive,real,30,7,stage limit,0,600
+holdout,adaptive,real,40,4,noise check failed,0,174
+holdout,adaptive,real,40,4,noise confirmed,1,8
+holdout,adaptive,real,40,7,stage limit,0,418
+holdout,adaptive,real,50,3,budget,0,72
+holdout,adaptive,real,50,4,budget,0,2
+holdout,adaptive,real,50,4,confirmed,1,55
+holdout,adaptive,real,50,4,resolution or budget,0,2
+holdout,adaptive,real,50,4,stable,1,185
+holdout,adaptive,real,50,5,confirmed,1,4
+holdout,adaptive,real,50,5,stable,1,191
+holdout,adaptive,real,50,6,budget,0,2
+holdout,adaptive,real,50,6,confirmed,1,35
+holdout,adaptive,real,50,6,stable,1,19
+holdout,adaptive,real,50,7,stable,1,4
+holdout,adaptive,real,50,7,stage limit,0,29
+holdout,adaptive,real,clean,3,budget,0,74
+holdout,adaptive,real,clean,4,confirmed,1,63
+holdout,adaptive,real,clean,4,resolution or budget,0,2
+holdout,adaptive,real,clean,4,stable,1,236
+holdout,adaptive,real,clean,5,confirmed,1,3
+holdout,adaptive,real,clean,5,stable,1,161
+holdout,adaptive,real,clean,6,confirmed,1,29
+holdout,adaptive,real,clean,6,stable,1,13
+holdout,adaptive,real,clean,7,confirmed,1,3
+holdout,adaptive,real,clean,7,stable,1,2
+holdout,adaptive,real,clean,7,stage limit,0,14
+holdout,adaptive_spatial,complex,30,3,budget,0,30
+holdout,adaptive_spatial,complex,30,4,budget,0,2
+holdout,adaptive_spatial,complex,30,4,resolution or budget,0,2
+holdout,adaptive_spatial,complex,30,6,budget,0,128
+holdout,adaptive_spatial,complex,30,6,resolution or budget,0,2
+holdout,adaptive_spatial,complex,30,7,stage limit,0,436
+holdout,adaptive_spatial,complex,40,3,budget,0,2
+holdout,adaptive_spatial,complex,40,4,budget,0,12
+holdout,adaptive_spatial,complex,40,4,noise check failed,0,162
+holdout,adaptive_spatial,complex,40,4,resolution or budget,0,2
+holdout,adaptive_spatial,complex,40,7,stage limit,0,422
+holdout,adaptive_spatial,complex,50,3,budget,0,116
+holdout,adaptive_spatial,complex,50,4,budget,0,34
+holdout,adaptive_spatial,complex,50,4,noise check failed,0,6
+holdout,adaptive_spatial,complex,50,4,resolution or budget,0,2
+holdout,adaptive_spatial,complex,50,5,budget,0,8
+holdout,adaptive_spatial,complex,50,5,stable,1,19
+holdout,adaptive_spatial,complex,50,6,budget,0,8
+holdout,adaptive_spatial,complex,50,6,stable,1,43
+holdout,adaptive_spatial,complex,50,7,stable,1,20
+holdout,adaptive_spatial,complex,50,7,stage limit,0,344
+holdout,adaptive_spatial,complex,clean,3,budget,0,93
+holdout,adaptive_spatial,complex,clean,4,budget,0,14
+holdout,adaptive_spatial,complex,clean,4,confirmed,1,30
+holdout,adaptive_spatial,complex,clean,4,noise check failed,0,4
+holdout,adaptive_spatial,complex,clean,4,resolution or budget,0,4
+holdout,adaptive_spatial,complex,clean,4,stable,1,7
+holdout,adaptive_spatial,complex,clean,5,budget,0,3
+holdout,adaptive_spatial,complex,clean,5,confirmed,1,1
+holdout,adaptive_spatial,complex,clean,5,stable,1,34
+holdout,adaptive_spatial,complex,clean,6,budget,0,1
+holdout,adaptive_spatial,complex,clean,6,confirmed,1,1
+holdout,adaptive_spatial,complex,clean,6,stable,1,78
+holdout,adaptive_spatial,complex,clean,7,confirmed,1,4
+holdout,adaptive_spatial,complex,clean,7,stable,1,26
+holdout,adaptive_spatial,complex,clean,7,stage limit,0,300
+holdout,adaptive_spatial,real,30,7,stage limit,0,600
+holdout,adaptive_spatial,real,40,4,noise check failed,0,123
+holdout,adaptive_spatial,real,40,4,noise confirmed,1,59
+holdout,adaptive_spatial,real,40,4,stable,1,1
+holdout,adaptive_spatial,real,40,5,stable,1,3
+holdout,adaptive_spatial,real,40,6,stable,1,2
+holdout,adaptive_spatial,real,40,7,stable,1,1
+holdout,adaptive_spatial,real,40,7,stage limit,0,411
+holdout,adaptive_spatial,real,50,3,budget,0,72
+holdout,adaptive_spatial,real,50,4,budget,0,2
+holdout,adaptive_spatial,real,50,4,confirmed,1,55
+holdout,adaptive_spatial,real,50,4,resolution or budget,0,2
+holdout,adaptive_spatial,real,50,4,stable,1,185
+holdout,adaptive_spatial,real,50,5,confirmed,1,3
+holdout,adaptive_spatial,real,50,5,stable,1,186
+holdout,adaptive_spatial,real,50,6,budget,0,2
+holdout,adaptive_spatial,real,50,6,confirmed,1,30
+holdout,adaptive_spatial,real,50,6,stable,1,25
+holdout,adaptive_spatial,real,50,7,confirmed,1,7
+holdout,adaptive_spatial,real,50,7,stable,1,7
+holdout,adaptive_spatial,real,50,7,stage limit,0,24
+holdout,adaptive_spatial,real,clean,3,budget,0,74
+holdout,adaptive_spatial,real,clean,4,confirmed,1,63
+holdout,adaptive_spatial,real,clean,4,resolution or budget,0,2
+holdout,adaptive_spatial,real,clean,4,stable,1,236
+holdout,adaptive_spatial,real,clean,5,confirmed,1,2
+holdout,adaptive_spatial,real,clean,5,stable,1,158
+holdout,adaptive_spatial,real,clean,6,confirmed,1,23
+holdout,adaptive_spatial,real,clean,6,stable,1,14
+holdout,adaptive_spatial,real,clean,7,confirmed,1,14
+holdout,adaptive_spatial,real,clean,7,stable,1,4
+holdout,adaptive_spatial,real,clean,7,stage limit,0,10
+new,adaptive,complex,30,3,budget,0,22
+new,adaptive,complex,30,4,budget,0,4
+new,adaptive,complex,30,4,resolution or budget,0,2
+new,adaptive,complex,30,5,budget,0,2
+new,adaptive,complex,30,5,resolution or budget,0,2
+new,adaptive,complex,30,6,budget,0,116
+new,adaptive,complex,30,7,stage limit,0,452
+new,adaptive,complex,40,3,budget,0,2
+new,adaptive,complex,40,4,budget,0,12
+new,adaptive,complex,40,4,noise check failed,0,154
+new,adaptive,complex,40,4,resolution or budget,0,4
+new,adaptive,complex,40,6,resolution or budget,0,2
+new,adaptive,complex,40,7,stage limit,0,426
+new,adaptive,complex,50,3,budget,0,100
+new,adaptive,complex,50,4,budget,0,28
+new,adaptive,complex,50,4,noise check failed,0,6
+new,adaptive,complex,50,4,resolution or budget,0,12
+new,adaptive,complex,50,5,budget,0,12
+new,adaptive,complex,50,5,stable,1,19
+new,adaptive,complex,50,6,budget,0,6
+new,adaptive,complex,50,6,stable,1,8
+new,adaptive,complex,50,7,stable,1,5
+new,adaptive,complex,50,7,stage limit,0,404
+new,adaptive,complex,clean,3,budget,0,89
+new,adaptive,complex,clean,4,budget,0,8
+new,adaptive,complex,clean,4,confirmed,1,22
+new,adaptive,complex,clean,4,noise check failed,0,4
+new,adaptive,complex,clean,4,resolution or budget,0,16
+new,adaptive,complex,clean,4,stable,1,5
+new,adaptive,complex,clean,5,budget,0,3
+new,adaptive,complex,clean,5,stable,1,43
+new,adaptive,complex,clean,6,budget,0,1
+new,adaptive,complex,clean,6,stable,1,7
+new,adaptive,complex,clean,7,stable,1,1
+new,adaptive,complex,clean,7,stage limit,0,401
+new,adaptive,real,30,7,stage limit,0,600
+new,adaptive,real,40,4,noise check failed,0,182
+new,adaptive,real,40,7,stage limit,0,418
+new,adaptive,real,50,3,budget,0,64
+new,adaptive,real,50,4,budget,0,5
+new,adaptive,real,50,4,confirmed,1,57
+new,adaptive,real,50,4,noise check failed,0,8
+new,adaptive,real,50,4,resolution or budget,0,10
+new,adaptive,real,50,4,stable,1,159
+new,adaptive,real,50,5,budget,0,1
+new,adaptive,real,50,5,confirmed,1,1
+new,adaptive,real,50,5,stable,1,200
+new,adaptive,real,50,6,budget,0,1
+new,adaptive,real,50,6,confirmed,1,35
+new,adaptive,real,50,6,stable,1,10
+new,adaptive,real,50,7,confirmed,1,1
+new,adaptive,real,50,7,stable,1,5
+new,adaptive,real,50,7,stage limit,0,43
+new,adaptive,real,clean,3,budget,0,74
+new,adaptive,real,clean,4,confirmed,1,66
+new,adaptive,real,clean,4,noise check failed,0,2
+new,adaptive,real,clean,4,resolution or budget,0,12
+new,adaptive,real,clean,4,stable,1,210
+new,adaptive,real,clean,5,confirmed,1,1
+new,adaptive,real,clean,5,stable,1,164
+new,adaptive,real,clean,6,confirmed,1,29
+new,adaptive,real,clean,6,stable,1,9
+new,adaptive,real,clean,7,stable,1,5
+new,adaptive,real,clean,7,stage limit,0,28
+new,adaptive_spatial,complex,30,3,budget,0,22
+new,adaptive_spatial,complex,30,4,budget,0,4
+new,adaptive_spatial,complex,30,4,resolution or budget,0,2
+new,adaptive_spatial,complex,30,5,budget,0,2
+new,adaptive_spatial,complex,30,5,resolution or budget,0,2
+new,adaptive_spatial,complex,30,6,budget,0,116
+new,adaptive_spatial,complex,30,7,stage limit,0,452
+new,adaptive_spatial,complex,40,3,budget,0,2
+new,adaptive_spatial,complex,40,4,budget,0,12
+new,adaptive_spatial,complex,40,4,noise check failed,0,154
+new,adaptive_spatial,complex,40,4,resolution or budget,0,4
+new,adaptive_spatial,complex,40,6,resolution or budget,0,2
+new,adaptive_spatial,complex,40,7,stage limit,0,426
+new,adaptive_spatial,complex,50,3,budget,0,100
+new,adaptive_spatial,complex,50,4,budget,0,28
+new,adaptive_spatial,complex,50,4,noise check failed,0,6
+new,adaptive_spatial,complex,50,4,resolution or budget,0,12
+new,adaptive_spatial,complex,50,5,budget,0,12
+new,adaptive_spatial,complex,50,5,stable,1,32
+new,adaptive_spatial,complex,50,6,budget,0,6
+new,adaptive_spatial,complex,50,6,stable,1,33
+new,adaptive_spatial,complex,50,7,stable,1,36
+new,adaptive_spatial,complex,50,7,stage limit,0,335
+new,adaptive_spatial,complex,clean,3,budget,0,89
+new,adaptive_spatial,complex,clean,4,budget,0,8
+new,adaptive_spatial,complex,clean,4,confirmed,1,22
+new,adaptive_spatial,complex,clean,4,noise check failed,0,4
+new,adaptive_spatial,complex,clean,4,resolution or budget,0,16
+new,adaptive_spatial,complex,clean,4,stable,1,5
+new,adaptive_spatial,complex,clean,5,budget,0,5
+new,adaptive_spatial,complex,clean,5,stable,1,41
+new,adaptive_spatial,complex,clean,6,budget,0,1
+new,adaptive_spatial,complex,clean,6,stable,1,70
+new,adaptive_spatial,complex,clean,7,stable,1,48
+new,adaptive_spatial,complex,clean,7,stage limit,0,291
+new,adaptive_spatial,real,30,7,stage limit,0,600
+new,adaptive_spatial,real,40,4,noise check failed,0,122
+new,adaptive_spatial,real,40,4,noise confirmed,1,60
+new,adaptive_spatial,real,40,7,stage limit,0,418
+new,adaptive_spatial,real,50,3,budget,0,64
+new,adaptive_spatial,real,50,4,budget,0,5
+new,adaptive_spatial,real,50,4,confirmed,1,57
+new,adaptive_spatial,real,50,4,noise check failed,0,8
+new,adaptive_spatial,real,50,4,resolution or budget,0,10
+new,adaptive_spatial,real,50,4,stable,1,159
+new,adaptive_spatial,real,50,5,budget,0,1
+new,adaptive_spatial,real,50,5,stable,1,201
+new,adaptive_spatial,real,50,6,budget,0,1
+new,adaptive_spatial,real,50,6,confirmed,1,36
+new,adaptive_spatial,real,50,6,stable,1,12
+new,adaptive_spatial,real,50,7,confirmed,1,3
+new,adaptive_spatial,real,50,7,stable,1,3
+new,adaptive_spatial,real,50,7,stage limit,0,40
+new,adaptive_spatial,real,clean,3,budget,0,74
+new,adaptive_spatial,real,clean,4,confirmed,1,66
+new,adaptive_spatial,real,clean,4,noise check failed,0,2
+new,adaptive_spatial,real,clean,4,resolution or budget,0,12
+new,adaptive_spatial,real,clean,4,stable,1,210
+new,adaptive_spatial,real,clean,5,confirmed,1,1
+new,adaptive_spatial,real,clean,5,stable,1,169
+new,adaptive_spatial,real,clean,6,confirmed,1,31
+new,adaptive_spatial,real,clean,6,stable,1,11
+new,adaptive_spatial,real,clean,7,confirmed,1,9
+new,adaptive_spatial,real,clean,7,stable,1,3
+new,adaptive_spatial,real,clean,7,stage limit,0,12

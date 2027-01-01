@@ -1,0 +1,59 @@
+{
+  "seed": 364718253417,
+  "cutoffs_pct": [
+    0.3,
+    0.35,
+    0.4,
+    0.45,
+    0.5,
+    0.55,
+    0.6,
+    0.65,
+    0.7
+  ],
+  "locked_pct": {
+    "real": 0.4,
+    "complex": 0.5
+  },
+  "rank_on_previous": [
+    "max main normal and joint at both k",
+    "min main false at either k",
+    "max boundary normal and joint at both k",
+    "min boundary false at either k",
+    "min total points main and boundary",
+    "min cutoff"
+  ],
+  "program": "1bf7d42469930541be2e04beb7c2805ee8c9d8292e10bb749c02e8c82f0c83f5",
+  "runner": "d2343c98397771118cdb7ecb221445d2e9c9021dcabfaff94ab732ec07f82538",
+  "previous_scans": "b7b9cf98207f6d7b22ba4f3672d5d085dd33f638c3bce7e50baa0670e7a4652e",
+  "previous_fields": "8c75402e93d3ce00f537b17b451450552388f26cd3a52dd67f8faa3422d739eb",
+  "common_runner": "71159131ecde19b0edc12fe09ca0c93c76c13ec7026c6866b8d8e36eacb61fd6",
+  "simulator": "379be9ff2f7ae603067725b2534563a5ec281406c1ab93f23d4aae81b9487832",
+  "fields": "3ca1ed2da7fa2d748663ca7a73800b1909b08c7ec2cd68a42a4ec7836399b30f",
+  "new_scenes": 300,
+  "scene_blocks": 165,
+  "excluded_prior_scenes": 1200,
+  "parents": [
+    "adaptive",
+    "adaptive_spatial"
+  ],
+  "regular_snrs": [
+    "clean",
+    "50",
+    "40",
+    "30"
+  ],
+  "extra_snr": "46.020599913279625",
+  "intermediate": "Uniformly stratified relative noise RMS 0.003 to 0.007 per block",
+  "intermediate_seed": 477019,
+  "bootstrap_seed": 33211,
+  "bootstrap_replicates": 10000,
+  "threshold_A_pct": 50,
+  "threshold_E_pct": 1,
+  "workers": 14,
+  "blas_threads": 1,
+  "platform": "macOS-15.5-arm64-arm-64bit",
+  "python": "3.12.7",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1"
+}

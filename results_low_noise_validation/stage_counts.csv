@@ -1,0 +1,105 @@
+﻿group,policy,stage,stop,converged,n
+boundary,adaptive,3,budget,0,117
+boundary,adaptive,4,budget,0,27
+boundary,adaptive,4,confirmed,1,1
+boundary,adaptive,4,noise check failed,0,98
+boundary,adaptive,4,noise confirmed,1,26
+boundary,adaptive,4,resolution or budget,0,12
+boundary,adaptive,4,stable,1,128
+boundary,adaptive,5,budget,0,9
+boundary,adaptive,5,stable,1,191
+boundary,adaptive,6,budget,0,15
+boundary,adaptive,6,confirmed,1,26
+boundary,adaptive,6,resolution or budget,0,2
+boundary,adaptive,6,stable,1,40
+boundary,adaptive,7,confirmed,1,12
+boundary,adaptive,7,stable,1,17
+boundary,adaptive,7,stage limit,0,479
+boundary,adaptive_spatial,3,budget,0,117
+boundary,adaptive_spatial,4,budget,0,26
+boundary,adaptive_spatial,4,confirmed,1,5
+boundary,adaptive_spatial,4,noise check failed,0,102
+boundary,adaptive_spatial,4,noise confirmed,1,22
+boundary,adaptive_spatial,4,resolution or budget,0,12
+boundary,adaptive_spatial,4,stable,1,166
+boundary,adaptive_spatial,5,budget,0,6
+boundary,adaptive_spatial,5,confirmed,1,2
+boundary,adaptive_spatial,5,stable,1,173
+boundary,adaptive_spatial,6,budget,0,13
+boundary,adaptive_spatial,6,confirmed,1,22
+boundary,adaptive_spatial,6,resolution or budget,0,2
+boundary,adaptive_spatial,6,stable,1,42
+boundary,adaptive_spatial,7,confirmed,1,14
+boundary,adaptive_spatial,7,stable,1,14
+boundary,adaptive_spatial,7,stage limit,0,462
+boundary,low_noise_only,3,budget,0,117
+boundary,low_noise_only,4,budget,0,27
+boundary,low_noise_only,4,confirmed,1,1
+boundary,low_noise_only,4,noise check failed,0,98
+boundary,low_noise_only,4,noise confirmed,1,26
+boundary,low_noise_only,4,resolution or budget,0,12
+boundary,low_noise_only,4,stable,1,128
+boundary,low_noise_only,5,budget,0,8
+boundary,low_noise_only,5,confirmed,1,1
+boundary,low_noise_only,5,stable,1,197
+boundary,low_noise_only,6,budget,0,13
+boundary,low_noise_only,6,confirmed,1,24
+boundary,low_noise_only,6,resolution or budget,0,2
+boundary,low_noise_only,6,stable,1,48
+boundary,low_noise_only,7,confirmed,1,12
+boundary,low_noise_only,7,stable,1,14
+boundary,low_noise_only,7,stage limit,0,472
+main,adaptive,3,budget,0,348
+main,adaptive,4,budget,0,79
+main,adaptive,4,confirmed,1,122
+main,adaptive,4,noise check failed,0,348
+main,adaptive,4,noise confirmed,1,2
+main,adaptive,4,resolution or budget,0,44
+main,adaptive,4,stable,1,440
+main,adaptive,5,budget,0,8
+main,adaptive,5,confirmed,1,10
+main,adaptive,5,resolution or budget,0,8
+main,adaptive,5,stable,1,414
+main,adaptive,6,budget,0,112
+main,adaptive,6,confirmed,1,46
+main,adaptive,6,resolution or budget,0,4
+main,adaptive,6,stable,1,32
+main,adaptive,7,confirmed,1,18
+main,adaptive,7,stable,1,9
+main,adaptive,7,stage limit,0,2756
+main,adaptive_spatial,3,budget,0,348
+main,adaptive_spatial,4,budget,0,79
+main,adaptive_spatial,4,confirmed,1,122
+main,adaptive_spatial,4,noise check failed,0,296
+main,adaptive_spatial,4,noise confirmed,1,54
+main,adaptive_spatial,4,resolution or budget,0,44
+main,adaptive_spatial,4,stable,1,440
+main,adaptive_spatial,5,budget,0,6
+main,adaptive_spatial,5,confirmed,1,12
+main,adaptive_spatial,5,resolution or budget,0,8
+main,adaptive_spatial,5,stable,1,426
+main,adaptive_spatial,6,budget,0,112
+main,adaptive_spatial,6,confirmed,1,45
+main,adaptive_spatial,6,resolution or budget,0,6
+main,adaptive_spatial,6,stable,1,143
+main,adaptive_spatial,7,confirmed,1,24
+main,adaptive_spatial,7,stable,1,104
+main,adaptive_spatial,7,stage limit,0,2531
+main,low_noise_only,3,budget,0,348
+main,low_noise_only,4,budget,0,79
+main,low_noise_only,4,confirmed,1,122
+main,low_noise_only,4,noise check failed,0,348
+main,low_noise_only,4,noise confirmed,1,2
+main,low_noise_only,4,resolution or budget,0,44
+main,low_noise_only,4,stable,1,440
+main,low_noise_only,5,budget,0,6
+main,low_noise_only,5,confirmed,1,12
+main,low_noise_only,5,resolution or budget,0,8
+main,low_noise_only,5,stable,1,425
+main,low_noise_only,6,budget,0,112
+main,low_noise_only,6,confirmed,1,45
+main,low_noise_only,6,resolution or budget,0,6
+main,low_noise_only,6,stable,1,135
+main,low_noise_only,7,confirmed,1,24
+main,low_noise_only,7,stable,1,103
+main,low_noise_only,7,stage limit,0,2541

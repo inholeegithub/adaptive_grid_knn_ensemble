@@ -1,0 +1,11 @@
+{
+  "verified_scans": 18000,
+  "verified_stages": 103447,
+  "matched_triplets": 6000,
+  "same_stage2_paths_and_readings": 6000,
+  "matched_selected_paths_and_readings": 6000,
+  "max_error_difference_pct_points": {
+    "E5": 1.7763568394002505e-15,
+    "E10": 8.881784197001252e-16
+  }
+}

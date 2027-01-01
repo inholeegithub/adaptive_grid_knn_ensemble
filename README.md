@@ -151,17 +151,20 @@ Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 
 
 ### Choose the Joint Scan stopping rule
 
-In both the notebook and the Python script, `JOINT_STOPPING` selects how Joint Scan declares convergence. All three rules use up to seven stages. At an eligible stage, the estimated maximum spatial frequency must change by at most 2% from the previous stage and the prediction error must pass the applicable test. Reaching a budget or stage limit is recorded separately from convergence. The full-grid mode and the earlier controller do not use these rules.
+In both the notebook and the Python script, `JOINT_STOPPING` selects how Joint Scan declares convergence. All four rules use up to seven stages. At an eligible stage, the estimated maximum spatial frequency must change by at most 2% from the previous stage and the prediction error must pass the applicable test. Reaching a budget or stage limit is recorded separately from convergence. The full-grid mode and the earlier controller do not use these rules.
 
 | Value | Prediction test | Independent final check |
 |---|---|---|
 | `"baseline"` (default) | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
 | `"strict"` | 0.1% for both internal tolerances | No extra batch |
 | `"adaptive"` | Estimate noise at stage 2 and adjust the raw prediction tolerance | 24–168 new locations after the preliminary tests pass |
+| `"adaptive_spatial"` | Use the adaptive screen with regional checks and variance correction near 40 dB | 256 fresh locations at eligible stages 5–7 and in the moderate noise band |
 
 **Baseline** uses fixed thresholds for both data types. It compares predictions with new readings at the current stage’s check points. Some branches take a confirmation batch. No further independent validation batch is required to declare convergence.
 
 **Type-specific adaptive stopping** estimates relative white noise $r$ from fourth differences along the center row and column at stage 2. In the benchmark this required 112 additional readings. With a base allowance $b$, the raw prediction threshold is $\tau = \min(0.01, \sqrt{b^2 + r^2})$ in fractional units. Spectral smoothing uses $b$ for the preliminary noise-corrected error. Once the preliminary tests pass, the controller freezes the reconstruction, predicts at fresh locations across the domain and near its edges, then measures those locations. The validation NRMSE must be at most $\tau$. If the validation fails, refinement can continue where the branch, grid and budget allow. If the noise estimate is unavailable or fewer than 24 fresh points remain, the scan cannot declare adaptive convergence.
+
+**Regional validation** is optional. Set `JOINT_STOPPING = "adaptive_spatial"`, pass `joint_stopping="adaptive_spatial"` or use `--joint-stopping adaptive_spatial`. The controller freezes the fit and samples one new site in each of 256 strata. The global score and the worst of 16 regional scores must both pass. The latter is limited to 1.40%. A low-noise complex local fit with small second differences can use a 0.80% limit with automatic settings. A numeric base override disables this extension. For estimated relative noise above 0.50% and at most 1.50%, the test subtracts estimated independent noise variance from both residual and signal power, including on the Stage 4 smoothing path. It never receives the simulated SNR. All readings count even if the test fails. See [paired blind comparisons and limits](results_stage_validation/README.md) for the assumptions, measured cost and false convergence rates.
 
 In the notebook set `JOINT_STOPPING = "adaptive"` and leave `ADAPTIVE_TOLERANCE = None`. Each scan uses `ADAPTIVE_TOLERANCE_BY_TYPE` with a base of 0.75% for real data and 0.30% for complex data. Both regressors use the same rule. To apply it to one call, use `run_configured(joint_stopping="adaptive")` or run
 

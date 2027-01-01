@@ -1,0 +1,82 @@
+[
+  {
+    "mode": "real",
+    "forced_case": "below",
+    "forced_estimate": 0.004999999999999999,
+    "selected": "adaptive_spatial",
+    "stage": 7,
+    "measured": 18085,
+    "stop": "stage limit",
+    "routes_and_readings_equal": true
+  },
+  {
+    "mode": "real",
+    "forced_case": "equal",
+    "forced_estimate": 0.005,
+    "selected": "adaptive_spatial",
+    "stage": 7,
+    "measured": 18085,
+    "stop": "stage limit",
+    "routes_and_readings_equal": true
+  },
+  {
+    "mode": "real",
+    "forced_case": "above",
+    "forced_estimate": 0.005000000000000001,
+    "selected": "adaptive",
+    "stage": 7,
+    "measured": 17997,
+    "stop": "stage limit",
+    "routes_and_readings_equal": true
+  },
+  {
+    "mode": "real",
+    "forced_case": "unavailable",
+    "forced_estimate": null,
+    "selected": "adaptive",
+    "stage": 7,
+    "measured": 28973,
+    "stop": "stage limit",
+    "routes_and_readings_equal": true
+  },
+  {
+    "mode": "complex",
+    "forced_case": "below",
+    "forced_estimate": 0.004999999999999999,
+    "selected": "adaptive_spatial",
+    "stage": 3,
+    "measured": 3265,
+    "stop": "budget",
+    "routes_and_readings_equal": true
+  },
+  {
+    "mode": "complex",
+    "forced_case": "equal",
+    "forced_estimate": 0.005,
+    "selected": "adaptive_spatial",
+    "stage": 3,
+    "measured": 3265,
+    "stop": "budget",
+    "routes_and_readings_equal": true
+  },
+  {
+    "mode": "complex",
+    "forced_case": "above",
+    "forced_estimate": 0.005000000000000001,
+    "selected": "adaptive",
+    "stage": 3,
+    "measured": 3265,
+    "stop": "budget",
+    "routes_and_readings_equal": true
+  },
+  {
+    "mode": "complex",
+    "forced_case": "unavailable",
+    "forced_estimate": null,
+    "selected": "adaptive",
+    "stage": 3,
+    "measured": 3265,
+    "stop": "budget",
+    "routes_and_readings_equal": true
+  }
+]

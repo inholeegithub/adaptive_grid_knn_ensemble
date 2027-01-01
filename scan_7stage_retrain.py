@@ -85,7 +85,7 @@ JOINT_REUSE = True           # Reuse the frequency order and final predictions i
 JOINT_EARLY_LOCAL = True    # Check local convergence one stage earlier.
 JOINT_ADAPTIVE_ORDER = False # Set True to select cubic or quintic transfer on fresh probes.
 JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
-JOINT_STOPPING = "baseline"  # "baseline", "strict" (0.1%), or "adaptive" (noise estimate and independent checks).
+JOINT_STOPPING = "baseline"  # "baseline", "strict", "adaptive", or "adaptive_spatial" (regional checks and noise correction).
 ADAPTIVE_TOLERANCE_BY_TYPE = {"real": .0075, "complex": .003}
 ADAPTIVE_TOLERANCE = None    # None selects by data type. A fraction overrides both defaults for adaptive stopping.
 BUDGET_CONTROL = True       # False removes the cumulative reading cap while keeping Joint Scan active.
@@ -2444,7 +2444,9 @@ def _cross_columns(block, nodes, count):
     return np.sort(chosen)
 
 
-JOINT_STOPPING_RULES = ("baseline", "strict", "adaptive")
+ADAPTIVE_RULES = ("adaptive", "adaptive_spatial")
+JOINT_STOPPING_RULES = ("baseline", "strict", *ADAPTIVE_RULES)
+REGION_LIMIT = .014
 
 
 def _stopping_settings(rule, base, value_type=None):
@@ -2454,14 +2456,14 @@ def _stopping_settings(rule, base, value_type=None):
     if base is None:
         base = ADAPTIVE_TOLERANCE
     if base is None:
-        if rule != "adaptive":
+        if rule not in ADAPTIVE_RULES:
             return rule, .001 if rule == "strict" else JOINT_ERROR
         kind = VALUE_TYPE if value_type is None else value_type
         if kind not in ADAPTIVE_TOLERANCE_BY_TYPE:
             raise ValueError('Set value_type to "real" or "complex".')
         base = ADAPTIVE_TOLERANCE_BY_TYPE[kind]
     if (isinstance(base, (bool, np.bool_)) or not isinstance(base, (int, float, np.number))
-            or not np.isrealobj(base) or not 0 < base <= (NRMSE_TARGET if rule == "adaptive" else 1.)):
+            or not np.isrealobj(base) or not 0 < base <= (NRMSE_TARGET if rule in ADAPTIVE_RULES else 1.)):
         raise ValueError("adaptive_tolerance must be a positive fraction at most NRMSE_TARGET.")
     return rule, float(base)
 
@@ -2522,13 +2524,66 @@ def _independent_probes(grid, mask, stage, room):
     return np.asarray(result, int).reshape(-1, 2)
 
 
+def _regional_probes(mask, stage, room):
+    """Choose one fresh site per 16 by 16 stratum, in spatial order before routing."""
+    empty = np.empty((0, 2), int)
+    if room < 256 or min(mask.shape) < 16:
+        return empty
+    rng = np.random.default_rng(31709 + 7 - stage)
+    cells = np.indices((16, 16)).reshape(2, -1).T
+    # Preserve the Stage 7 pilot design by drawing one of four subtiles per stratum.
+    child = rng.random((256, 4)).argmin(axis=1)
+    tiles = 2*cells + np.column_stack((child//2, child%2))
+    lower, upper = tiles*mask.shape//32, (tiles+1)*mask.shape//32
+    if min(mask.shape) < 32:
+        lower, upper = cells*mask.shape//16, (cells+1)*mask.shape//16
+    points = rng.integers(lower, upper)
+    for i in np.flatnonzero(mask[tuple(points.T)]):
+        (a, b), (c, d) = lower[i], upper[i]
+        free = np.argwhere(~mask[a:c, b:d])
+        if not len(free):
+            a, b = cells[i]*mask.shape//16
+            c, d = (cells[i]+1)*mask.shape//16
+            free = np.argwhere(~mask[a:c, b:d])
+            if not len(free):
+                return empty
+        points[i] = (a, b) + free[rng.integers(len(free))]
+    return points
+
+
+def _regional_errors(predicted, observed, sigma):
+    """Remove the power of independent validation noise once, using a common signal RMS."""
+    if len(observed) != 256 or np.shape(predicted) != np.shape(observed):
+        raise ValueError("Regional validation requires 256 paired readings.")
+    signal = np.mean(np.abs(observed)**2) - sigma**2
+    if not np.isfinite(signal) or signal <= 0:
+        return None, None
+    power = np.abs(predicted-observed)**2
+    regions = power.reshape(4, 4, 4, 4).mean(axis=(1, 3))
+    def corrected(value):
+        return float(np.sqrt(np.maximum(value-sigma**2, 0.)/signal))
+    return corrected(power.mean()), corrected(regions.max())
+
+
+def _relative_bend(field):
+    """Largest second difference on the four-pixel lattice, relative to image RMS."""
+    scale = np.sqrt(np.mean(np.abs(field)**2))
+    if not scale:
+        return np.inf
+    sub = field[::4, ::4]
+    return float(max(np.max(np.abs(np.diff(sub, n=2, axis=i))) for i in (0, 1))/scale)
+
+
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                   order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None,
                   early_local=None, adaptive_order=None, detail_analysis=None, smoothing=None, budget_control=None,
                   joint_stopping=None, adaptive_tolerance=None):
     """Run Joint Scan with optional enforcement of the cumulative measurement limit."""
     rule, base_tol = _stopping_settings(joint_stopping, adaptive_tolerance, mode)
-    adaptive = rule == "adaptive"
+    adaptive = rule in ADAPTIVE_RULES
+    spatial = rule == "adaptive_spatial"
+    auto_base = adaptive_tolerance is None and ADAPTIVE_TOLERANCE is None
+    pilot_rms = None
     primary_tol, confirm_tol = (.001, .001) if rule == "strict" else (JOINT_ERROR, NRMSE_TARGET)
     relative_noise = None
     calibration_n = 0
@@ -2614,7 +2669,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         nonlocal previous,limit,nominal_limit,radial_order,checked_surface,last_probes
         field = surface(shape)
         idx = tuple(q.T) if len(q) else None
-        if reuse:
+        if reuse or spatial:
             checked_surface = surface
             # Advanced indexing saves only the predictions that the spectral check replaces.
             last_probes = (idx, field[idx]) if idx is not None else None
@@ -2640,20 +2695,51 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         validation = np.empty((0, 2), int)
         validation_error = None
         decision = None
+        validation_kind = validation_limit = validation_score = worst_region = bend = None
+        validation_sigma = 0.
         if adaptive and stable and gate and relative_noise is not None:
             eligible = (corrected is not None and corrected <= base_tol
                         if gate == "smooth" else err is not None and err <= primary_tol)
+            regional = spatial and stage >= 5
+            threshold = primary_tol
+            if spatial and .005 < relative_noise <= .015:
+                # Estimate the absolute RMS using the same pilot that scaled the calibration.
+                # Do not apply a second correction to the smoothing branch's preliminary score.
+                regional = True
+                validation_sigma = min(.01, relative_noise)*pilot_rms
+                threshold = base_tol
+                if gate != "smooth":
+                    eligible = err is not None and err <= np.hypot(base_tol, min(relative_noise, .01))
+            elif (regional and auto_base and mode == "complex" and label.startswith("local")
+                  and relative_noise <= .005 and err is not None and err <= .008):
+                frozen = field
+                if last_probes is not None:
+                    frozen = field.copy()
+                    frozen[last_probes[0]] = last_probes[1]
+                bend = _relative_bend(frozen)
+                if bend <= .50:
+                    eligible = True
+                    threshold = .008
             if eligible:
                 decision = False
-                fresh = _independent_probes(grid, mask, stage, min(checks, limit-count(), mask.size-count()))
-                if len(fresh) >= 24:
-                    # Freeze the surface and its predictions before requesting any validation readings.
+                validation_kind = "regional" if regional else "standard"
+                validation_limit = threshold
+                room = min(checks, limit-count(), mask.size-count())
+                fresh = (_regional_probes(mask, stage, room) if regional
+                         else _independent_probes(grid, mask, stage, room))
+                if len(fresh) >= (256 if regional else 24):
+                    # Freeze predictions before acquisition. Restore spatial order after routing.
                     predicted = surface(points=grid.unit_rc(fresh))
                     read(fresh)
                     checks -= len(fresh)
                     validation = fresh
-                    validation_error = _relative_error(predicted, z[tuple(fresh.T)])
-                    decision = validation_error is not None and validation_error <= primary_tol
+                    observed = z[tuple(fresh.T)]
+                    validation_error = _relative_error(predicted, observed)
+                    validation_score = validation_error
+                    if regional:
+                        validation_score, worst_region = _regional_errors(predicted, observed, validation_sigma)
+                    decision = bool(validation_score is not None and validation_score <= threshold
+                                    and (not regional or worst_region <= REGION_LIMIT))
         coords = np.vstack(batches)
         before = count()-len(coords)
         feedback = dict(prior_rmse={},feedback_rmse={},feedback_n=0,feedback_source="none",
@@ -2676,6 +2762,9 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  estimated_noise_ratio=relative_noise, prediction_tolerance=primary_tol if stage>1 else None,
                  confirmation_tolerance=confirm_tol if stage>1 else None, validation_n=len(validation),
                  validation_nrmse=validation_error, validation_pass=decision,
+                 validation_kind=validation_kind, validation_limit=validation_limit,
+                 validation_score=validation_score, validation_worst=worst_region,
+                 validation_sigma=validation_sigma, validation_bend=bend,
                  validation_coords=validation, checked=len(q)+len(validation))
         if transfer is not None:
             h.update(transfer)
@@ -2716,6 +2805,8 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     err = score(surface,np.vstack(batches))
     label = "pilot verification"
     if adaptive:
+        if spatial:
+            pilot_rms = float(np.sqrt(np.mean(np.abs(values)**2)))
         segments = _calibration_lines(shape)
         sites = np.unique(np.vstack(segments), axis=0)
         sites = sites[~mask[tuple(sites.T)]]
@@ -3927,7 +4018,7 @@ def plot_frequency_diagnostics(scan):
         for side in ("bottom","left"):
             ax.spines[side].set_color("#A7B7C8")
         ax.grid(color="#E2E9EE",linewidth=.65)
-    extra_label = "Final checks" if scan.get("joint_stopping") == "adaptive" else "Frequency checks"
+    extra_label = "Final checks" if scan.get("joint_stopping") in ADAPTIVE_RULES else "Frequency checks"
     for m,color,label in ((before,"#526D8E","Initial training"),(extra,brown,extra_label)):
         if m.any():
             xy = g.xy(np.argwhere(m))
@@ -4368,6 +4459,10 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
         if h.get("validation_pass") is not None:
             value = h["validation_nrmse"]
             label = "unavailable" if value is None else f"{100*value:.4g}%"
+            if h.get("validation_kind") == "regional" and h["validation_score"] is not None:
+                label += (f" | Regional test {100*h['validation_score']:.4g}% (limit {100*h['validation_limit']:.4g}%)"
+                          f" | Worst region {100*h['validation_worst']:.4g}% (limit {100*REGION_LIMIT:.4g}%)"
+                          f" | Noise RMS used {h['validation_sigma']:.4g}")
             print(f"    Independent checks {h['validation_n']} | NRMSE {label} | "
                   f"{'passed' if h['validation_pass'] else 'not verified'}")
         if h.get("transfer_n"):
@@ -4444,7 +4539,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                 n_acquired=scan["n_measured"], n_reference_extra=0)
     if antenna is not None:
         scan["antenna"] = scan["history"][-1]["antenna"] = antenna
-    extra_label = "final checks" if scan.get("joint_stopping") == "adaptive" else "frequency probes"
+    extra_label = "final checks" if scan.get("joint_stopping") in ADAPTIVE_RULES else "frequency probes"
     print(f"  {scan['n_fit']:,} training points + {scan['n_fmax_extra']:,} {extra_label} | {scan['fmax_status']}")
     print(f"  Requested refit {REFIT_LABELS[fmax_refit]} | Applied option {scan['refit_kind']} | Final training points {scan['n_train_final']:,}")
     if known:
@@ -4691,7 +4786,9 @@ def stage_rows(cases):
                     for key in ("method","frequency_change","available","check_nrmse","stage_fmax","linear_fmax","cubic_fmax","budget","reserved","budget_overrun",
                                 "transfer_degree", "transfer_n", "checked", "joint_stopping", "adaptive_tolerance", "calibration_n",
                                 "estimated_noise_ratio", "prediction_tolerance", "confirmation_tolerance",
-                                "validation_n", "validation_nrmse", "validation_pass"):
+                                "validation_n", "validation_nrmse", "validation_pass", "validation_kind",
+                                "validation_limit", "validation_score", "validation_worst",
+                                "validation_sigma", "validation_bend"):
                         record[key] = h.get(key)
                     record.update(_stage_change_fields(h))
                     for degree in (3, 5):
@@ -4975,6 +5072,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
     With the standard adaptive settings, budget_control=False removes the overall measurement
     cap. Joint Scan still uses its pilot, verification batches and convergence rules.
     Use joint_stopping="adaptive" for independent verification and noise-aware tolerances.
+    Use joint_stopping="adaptive_spatial" to require a 256-site regional test at stages
+    5 through 7 and correct validation power near the estimated 40 dB noise level.
     The adaptive base defaults to .0075 for real data and .003 for complex data.
     Pass adaptive_tolerance as a fraction to override it. The strict rule uses .001.
     Set smoothing to "qr", "svd" or "direct_svd" to override JOINT_SMOOTHING for the noise branch.
@@ -5205,6 +5304,8 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
                                new=h["new_measured"],checked=h["checked"],transfer_degree=h.get("transfer_degree"),
                                calibration_n=h["calibration_n"],validation_n=h["validation_n"],
                                validation_pass=h["validation_pass"], validation_nrmse=h["validation_nrmse"],
+                               **{key: h[key] for key in ("validation_kind", "validation_score", "validation_worst",
+                                                       "validation_sigma", "validation_limit", "validation_bend")},
                                estimated_noise_ratio=h["estimated_noise_ratio"],prediction_tolerance=h["prediction_tolerance"],
                                transfer_n=h.get("transfer_n",0),
                                f_max=h["stage_fmax"],change=h["frequency_change"],check=h["check_nrmse"],
@@ -6075,7 +6176,7 @@ def main():
     parser.add_argument("--compare-smoothing", action="store_true",
                         help="Run only the 40 dB smoothing comparison on simulated complex cases 6-12")
     parser.add_argument("--joint-stopping", choices=JOINT_STOPPING_RULES, default=JOINT_STOPPING,
-                        help="Joint Scan stopping rule. Only adaptive uses independent spatial validation.")
+                        help="Joint Scan stopping rule. Use adaptive_spatial for regional and noise-corrected validation.")
     parser.add_argument("--adaptive-tolerance", type=float, default=ADAPTIVE_TOLERANCE,
                         help="Override the adaptive base as a fraction. Defaults to 0.0075 for real data and 0.003 for complex data.")
     parser.add_argument("--joint-smoothing", choices=SMOOTHING_METHODS, default=JOINT_SMOOTHING,
@@ -6205,9 +6306,9 @@ def main():
         pct=f"{a:.2f}%" if a is not None else "Unavailable"
         print(r["scan_name"], r["option"], r["model"], r["center"], r["policy"], r["measured"],"points",pct,
               f"{r['compute_s']:.3f} s")
-        extra_label = "final checks" if r.get("joint_stopping") == "adaptive" else "frequency probes"
+        extra_label = "final checks" if r.get("joint_stopping") in ADAPTIVE_RULES else "frequency probes"
         print(f"  {r['n_fit']} original training points + {r['n_fmax_extra']} {extra_label} | {r['n_train_final']} final training points | Initial f_max {r['fmax_before']} | {r['fmax_status']}")
-        if r.get("joint_stopping") == "adaptive":
+        if r.get("joint_stopping") in ADAPTIVE_RULES:
             print(f"  Calibration readings {r['calibration_n']} | Independent checks {r['validation_n']} | "
                   f"Adaptive base {100*r['adaptive_tolerance']:.4g}% | "
                   f"Raw prediction tolerance {100*r['prediction_tolerance']:.4g}%")

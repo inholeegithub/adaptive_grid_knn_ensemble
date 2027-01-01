@@ -1,0 +1,75 @@
+{
+  "seed": 927413502001,
+  "cutoff_fraction": 0.005,
+  "policy_order": [
+    "adaptive",
+    "adaptive_spatial",
+    "low_noise_only"
+  ],
+  "primary_levels": [
+    "clean",
+    "50",
+    "40",
+    "30"
+  ],
+  "extra_snr": "46.020599913279625",
+  "n_scenes": 300,
+  "n_blocks": 165,
+  "geometry": [
+    563,
+    563
+  ],
+  "controllers_per_condition": 3,
+  "expected_primary_per_policy": 4800,
+  "expected_boundary_per_policy": 1200,
+  "metrics": {
+    "accuracy_pct": 1.0,
+    "avoidance_pct": 50.0,
+    "k": [
+      5,
+      10
+    ],
+    "normal_stops": [
+      "confirmed",
+      "noise confirmed",
+      "stable"
+    ]
+  },
+  "bootstrapping": {
+    "seed": 56403,
+    "draws": 10000,
+    "unit": "block",
+    "strata": [
+      "band",
+      "count",
+      "sigma"
+    ]
+  },
+  "disjoint_from_scenes": 900,
+  "prior": [
+    [
+      "results_generalization/fields.csv",
+      "c70e401a7f3aa2d749196ff0ed32b87af5bcdedf9dd014036222f8637a87ddef"
+    ],
+    [
+      "results_independent_validation/raw/fields.csv",
+      "74be3331bda8edd444a2fcf666a5c899b2659a179451cf88f90a58464b3cd150"
+    ],
+    [
+      "results_stage_validation/new_fields.json",
+      "c0d328de172ca7e02cc8ae2fa43be702e096fcf5d7987fa7b4f8e897e18a4502"
+    ]
+  ],
+  "program_sha256": "1bf7d42469930541be2e04beb7c2805ee8c9d8292e10bb749c02e8c82f0c83f5",
+  "simulator_sha256": "379be9ff2f7ae603067725b2534563a5ec281406c1ab93f23d4aae81b9487832",
+  "launcher_sha256": "71159131ecde19b0edc12fe09ca0c93c76c13ec7026c6866b8d8e36eacb61fd6",
+  "setup_sha256": "43b8c12e41174d5e53740c6e6d9f57e91b4c28acfbe0bdae4bc38940fad9858b",
+  "test_fields_sha256": "8c75402e93d3ce00f537b17b451450552388f26cd3a52dd67f8faa3422d739eb",
+  "conditional_sha256": "6c86869f2d513d6fb10c7db757b8d876cc55c7ab1d9a32509d2063c6e3405e19",
+  "workers": 14,
+  "blas_threads": 1,
+  "python": "3.12.7",
+  "platform": "macOS-15.5-arm64-arm-64bit",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1"
+}

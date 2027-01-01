@@ -1,0 +1,30 @@
+{
+  "program": "1bf7d42469930541be2e04beb7c2805ee8c9d8292e10bb749c02e8c82f0c83f5",
+  "simulator": "379be9ff2f7ae603067725b2534563a5ec281406c1ab93f23d4aae81b9487832",
+  "cohorts": {
+    "discovery": [
+      "results_generalization/fields.csv",
+      "c70e401a7f3aa2d749196ff0ed32b87af5bcdedf9dd014036222f8637a87ddef"
+    ],
+    "holdout": [
+      "results_independent_validation/raw/fields.csv",
+      "74be3331bda8edd444a2fcf666a5c899b2659a179451cf88f90a58464b3cd150"
+    ]
+  },
+  "third": "c0d328de172ca7e02cc8ae2fa43be702e096fcf5d7987fa7b4f8e897e18a4502",
+  "rule": "adaptive_spatial",
+  "workers": 14,
+  "blas_threads": 1,
+  "levels": [
+    "clean",
+    "50",
+    "40",
+    "30"
+  ],
+  "input_side": 563,
+  "limit": null,
+  "python": "3.12.7",
+  "platform": "macOS-15.5-arm64-arm-64bit",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1"
+}

@@ -1,0 +1,127 @@
+﻿cohort,kind,snr,stage,method,measured,corrected,global_ok,region_veto,passes,raw_over_limit,wrong10
+discovery,complex,40,4,spectral shrinkage,68,68,1,0,1,1,0
+discovery,complex,40,5,local spline,1,1,0,0,0,0,0
+discovery,complex,50,5,local spline,122,0,42,3,39,0,0
+discovery,complex,50,6,local spline,148,0,54,27,27,0,0
+discovery,complex,50,7,local scattered cubic,1,0,1,0,1,0,0
+discovery,complex,50,7,local spline,126,0,57,11,46,0,0
+discovery,complex,clean,5,cross spline 13,3,0,3,0,3,0,0
+discovery,complex,clean,5,cross spline 17,2,0,0,0,0,0,0
+discovery,complex,clean,5,cross spline 3,1,0,1,0,1,0,0
+discovery,complex,clean,5,cross spline 5,2,0,1,0,1,0,0
+discovery,complex,clean,5,local spline,167,0,96,54,42,0,0
+discovery,complex,clean,6,local scattered cubic,2,0,2,0,2,0,0
+discovery,complex,clean,6,local spline,188,0,118,35,83,0,1
+discovery,complex,clean,7,local spline,121,0,51,20,31,0,0
+discovery,real,40,4,local spline,45,45,0,0,0,0,0
+discovery,real,40,4,spectral shrinkage,133,133,61,13,48,48,7
+discovery,real,40,5,local spline,68,68,0,0,0,0,0
+discovery,real,40,6,local spline,86,86,1,0,1,1,0
+discovery,real,40,7,local scattered cubic,3,3,0,0,0,0,0
+discovery,real,40,7,local spline,74,74,1,0,1,1,0
+discovery,real,50,5,cross spline 3 power,6,0,4,0,4,0,0
+discovery,real,50,5,cross spline 7 power,2,0,1,0,1,0,1
+discovery,real,50,5,cross spline 9 power,1,0,0,0,0,0,0
+discovery,real,50,5,local spline,213,0,202,4,198,0,0
+discovery,real,50,6,cross spline 3 power,8,0,3,0,3,0,0
+discovery,real,50,6,local spline,43,0,43,3,40,0,0
+discovery,real,50,7,cross spline 3 power,4,0,2,0,2,0,0
+discovery,real,50,7,local scattered cubic,10,0,6,1,5,0,0
+discovery,real,50,7,local spline,6,0,6,2,4,0,0
+discovery,real,clean,5,cross spline 3,1,0,1,0,1,0,0
+discovery,real,clean,5,cross spline 9,1,0,1,0,1,0,0
+discovery,real,clean,5,local spline,181,0,171,2,169,0,0
+discovery,real,clean,6,cross spline 3,2,0,2,0,2,0,0
+discovery,real,clean,6,cross spline 3 power,2,0,2,0,2,0,0
+discovery,real,clean,6,cross spline 5,2,0,2,0,2,0,0
+discovery,real,clean,6,local scattered cubic,6,0,3,0,3,0,1
+discovery,real,clean,6,local spline,39,0,39,2,37,0,0
+discovery,real,clean,7,local scattered cubic,14,0,7,1,6,0,0
+discovery,real,clean,7,local spline,2,0,2,2,0,0,0
+holdout,complex,40,4,spectral shrinkage,71,71,0,0,0,0,0
+holdout,complex,50,5,local spline,119,0,25,6,19,0,0
+holdout,complex,50,6,local scattered cubic,2,0,2,0,2,0,0
+holdout,complex,50,6,local spline,141,0,52,11,41,0,0
+holdout,complex,50,7,local scattered cubic,2,0,0,0,0,0,0
+holdout,complex,50,7,local spline,115,0,26,6,20,0,0
+holdout,complex,clean,5,cross spline 17,1,0,0,0,0,0,0
+holdout,complex,clean,5,cross spline 3,2,0,1,0,1,0,0
+holdout,complex,clean,5,cross spline 5,5,0,5,0,5,0,0
+holdout,complex,clean,5,cross spline 7,1,0,1,0,1,0,0
+holdout,complex,clean,5,cross spline 9,2,0,1,0,1,0,0
+holdout,complex,clean,5,local spline,157,0,76,49,27,0,0
+holdout,complex,clean,6,cross spline 13,1,0,0,0,0,0,0
+holdout,complex,clean,6,cross spline 3,1,0,1,0,1,0,0
+holdout,complex,clean,6,local scattered cubic,6,0,6,0,6,0,0
+holdout,complex,clean,6,local spline,171,0,99,27,72,0,0
+holdout,complex,clean,7,cross spline 3,1,0,1,0,1,0,0
+holdout,complex,clean,7,local scattered cubic,4,0,4,0,4,0,0
+holdout,complex,clean,7,local spline,133,0,46,21,25,0,0
+holdout,real,40,4,local spline,54,54,1,0,1,1,0
+holdout,real,40,4,spectral shrinkage,139,139,67,8,59,59,12
+holdout,real,40,5,local spline,64,64,3,0,3,3,0
+holdout,real,40,6,local spline,75,75,2,0,2,2,0
+holdout,real,40,7,local scattered cubic,2,2,0,0,0,0,0
+holdout,real,40,7,local spline,79,79,1,0,1,1,0
+holdout,real,50,5,cross spline 3,1,0,1,0,1,0,0
+holdout,real,50,5,cross spline 3 power,5,0,4,0,4,0,0
+holdout,real,50,5,local spline,199,0,197,13,184,0,0
+holdout,real,50,6,cross spline 3,1,0,1,0,1,0,0
+holdout,real,50,6,cross spline 3 power,9,0,5,1,4,0,0
+holdout,real,50,6,local scattered cubic,7,0,6,0,6,0,0
+holdout,real,50,6,local spline,52,0,48,4,44,0,0
+holdout,real,50,7,cross spline 3 power,3,0,3,1,2,0,0
+holdout,real,50,7,local scattered cubic,6,0,2,0,2,0,0
+holdout,real,50,7,local spline,10,0,10,0,10,0,0
+holdout,real,clean,5,cross spline 17,3,0,3,0,3,0,0
+holdout,real,clean,5,cross spline 3,2,0,2,0,2,0,0
+holdout,real,clean,5,cross spline 5,1,0,1,0,1,0,0
+holdout,real,clean,5,cross spline 9 power,1,0,1,1,0,0,0
+holdout,real,clean,5,local spline,165,0,164,10,154,0,0
+holdout,real,clean,6,cross spline 3,2,0,2,0,2,0,0
+holdout,real,clean,6,cross spline 3 power,1,0,1,0,1,0,0
+holdout,real,clean,6,local scattered cubic,6,0,6,0,6,0,0
+holdout,real,clean,6,local spline,38,0,36,8,28,0,0
+holdout,real,clean,7,cross spline 5,1,0,1,0,1,0,0
+holdout,real,clean,7,cross spline 9 power,1,0,1,0,1,0,0
+holdout,real,clean,7,local scattered cubic,10,0,9,1,8,0,0
+holdout,real,clean,7,local spline,8,0,8,0,8,0,0
+new,complex,40,4,spectral shrinkage,80,80,0,0,0,0,0
+new,complex,50,5,local spline,125,0,34,2,32,0,0
+new,complex,50,6,local scattered cubic,1,0,0,0,0,0,0
+new,complex,50,6,local spline,123,0,64,31,33,0,0
+new,complex,50,7,local scattered cubic,0,0,0,0,0,0,0
+new,complex,50,7,local spline,117,0,45,9,36,0,0
+new,complex,clean,5,cross spline 13,1,0,1,0,1,0,0
+new,complex,clean,5,cross spline 17,6,0,1,0,1,0,0
+new,complex,clean,5,cross spline 3,3,0,3,0,3,0,0
+new,complex,clean,5,cross spline 7,2,0,2,0,2,0,0
+new,complex,clean,5,local spline,172,0,85,51,34,0,2
+new,complex,clean,6,cross spline 17,3,0,3,0,3,0,0
+new,complex,clean,6,cross spline 3,3,0,3,0,3,0,0
+new,complex,clean,6,local scattered cubic,2,0,0,0,0,0,0
+new,complex,clean,6,local spline,159,0,102,38,64,0,0
+new,complex,clean,7,cross spline 3,1,0,0,0,0,0,0
+new,complex,clean,7,local scattered cubic,0,0,0,0,0,0,0
+new,complex,clean,7,local spline,118,0,62,14,48,0,0
+new,real,40,4,local spline,58,58,0,0,0,0,0
+new,real,40,4,spectral shrinkage,129,129,72,12,60,60,10
+new,real,40,5,local spline,50,50,0,0,0,0,0
+new,real,40,6,local scattered cubic,1,1,0,0,0,0,0
+new,real,40,6,local spline,78,78,0,0,0,0,0
+new,real,40,7,local scattered cubic,6,6,0,0,0,0,0
+new,real,40,7,local spline,86,86,0,0,0,0,0
+new,real,50,5,cross spline 3 power,1,0,0,0,0,0,0
+new,real,50,5,local spline,206,0,205,4,201,0,0
+new,real,50,6,cross spline 3 power,10,0,6,1,5,0,0
+new,real,50,6,local spline,45,0,43,0,43,0,0
+new,real,50,7,cross spline 3 power,3,0,0,0,0,0,0
+new,real,50,7,local scattered cubic,18,0,6,0,6,0,0
+new,real,50,7,local spline,1,0,1,1,0,0,0
+new,real,clean,5,cross spline 3,1,0,1,0,1,0,0
+new,real,clean,5,local spline,172,0,171,2,169,0,0
+new,real,clean,6,cross spline 5,1,0,1,0,1,0,0
+new,real,clean,6,local scattered cubic,5,0,4,0,4,0,0
+new,real,clean,6,local spline,39,0,37,0,37,0,0
+new,real,clean,7,local scattered cubic,18,0,11,0,11,0,0
+new,real,clean,7,local spline,3,0,3,2,1,0,0
