@@ -151,13 +151,17 @@ Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 
 
 ### Choose the Joint Scan stopping rule
 
-Both the notebook and the Python script support `JOINT_STOPPING`. The paper settings remain the default. The full-grid mode and the earlier controller do not use these rules.
+In both the notebook and the Python script, `JOINT_STOPPING` selects how Joint Scan declares convergence. All three rules use up to seven stages. At an eligible stage, the estimated maximum spatial frequency must change by at most 2% from the previous stage and the prediction error must pass the applicable test. Reaching a budget or stage limit is recorded separately from convergence. The full-grid mode and the earlier controller do not use these rules.
 
 | Value | Prediction test | Independent final check |
 |---|---|---|
-| `"baseline"` | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
+| `"baseline"` (default) | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
 | `"strict"` | 0.1% for both internal tolerances | No extra batch |
-| `"adaptive"` | Estimate noise at stage 2 and adjust the raw prediction tolerance | Up to 168 new locations at each eligible exit |
+| `"adaptive"` | Estimate noise at stage 2 and adjust the raw prediction tolerance | 24–168 new locations after the preliminary tests pass |
+
+**Baseline** uses fixed thresholds for both data types. It compares predictions with new readings at the current stage’s check points. Some branches take a confirmation batch. No further independent validation batch is required to declare convergence.
+
+**Type-specific adaptive stopping** estimates relative white noise $r$ from fourth differences along the center row and column at stage 2. In the benchmark this required 112 additional readings. With a base allowance $b$, the raw prediction threshold is $\tau = \min(0.01, \sqrt{b^2 + r^2})$ in fractional units. Spectral smoothing uses $b$ for the preliminary noise-corrected error. Once the preliminary tests pass, the controller freezes the reconstruction, predicts at fresh locations across the domain and near its edges, then measures those locations. The validation NRMSE must be at most $\tau$. If the validation fails, refinement can continue where the branch, grid and budget allow. If the noise estimate is unavailable or fewer than 24 fresh points remain, the scan cannot declare adaptive convergence.
 
 In the notebook set `JOINT_STOPPING = "adaptive"` and leave `ADAPTIVE_TOLERANCE = None`. Each scan uses `ADAPTIVE_TOLERANCE_BY_TYPE` with a base of 0.75% for real data and 0.30% for complex data. Both regressors use the same rule. To apply it to one call, use `run_configured(joint_stopping="adaptive")` or run
 
@@ -167,11 +171,37 @@ python scan_7stage_retrain.py --option 5 --model 2 --value-type complex --scan-m
 
 A numeric override such as `adaptive_tolerance=.005` or `--adaptive-tolerance 0.005` sets a 0.5% base for that run. Stage records contain the selected base in `adaptive_tolerance` and the adjusted threshold in `prediction_tolerance`.
 
-The adaptive rule uses short, contiguous segments on the two center lines to estimate white noise relative to the pilot RMS. It combines this estimate with the clean prediction allowance in quadrature, capped at 1%. Spectral smoothing applies the clean allowance to its preliminary noise-corrected error. After the frequency and preliminary error tests pass at an eligible stage, the program freezes the surface and predicts fresh locations across the domain and near all four edges. The new readings test that surface without entering the fit or interpolation selection for the same decision. A failed check prevents a convergence declaration. Refinement can continue where the branch, grid and budgets allow. If calibration or enough fresh checks are unavailable the adaptive scan cannot claim convergence.
-
-All policies retain the 2% frequency stability test and the seven-stage limit. The adaptive option counts new calibration and validation readings in the measurement total and probe allowance. The stage output includes `estimated_noise_ratio`, `prediction_tolerance`, `calibration_n`, `validation_n`, `validation_nrmse` and `validation_pass`. Errors are fractions. A missing pass flag means no validation was triggered. A false flag with zero validation points means there was insufficient room. The ground-truth test remains 1% in every comparison.
+Calibration and validation readings count toward the measurement total and the probe allowance. Stage records include `estimated_noise_ratio`, `prediction_tolerance`, `calibration_n`, `validation_n`, `validation_nrmse` and `validation_pass`. Errors are fractions. A missing pass flag means no validation was triggered. A false flag with zero validation points means there was insufficient room.
 
 #### Measurement avoidance vs. output NRMSE
+
+The two charts pool 600 synthetic fields from both cohorts. Each stopping rule was tested in 9,600 scans covering real and complex data, Multi-KNN and Multi-RBF, and four noise conditions. Each scan was evaluated at both $k=5$ and $k=10$. For each $k$, avoidance is $A_k = 100(1-M/N_k)$, where $M$ counts all measured locations and $N_k$ is the uniform output-grid size. The horizontal axis groups scans by **observed output NRMSE** against the clean reference after acquisition. The controller uses only the measurements available during the scan.
+
+![Mean A5 by observed output NRMSE with 95% confidence intervals for baseline and adaptive stopping](results_adaptive_by_type/A5_vs_NRMSE_errorbars.png)
+
+![Mean A10 by observed output NRMSE with 95% confidence intervals for baseline and adaptive stopping](results_adaptive_by_type/A10_vs_NRMSE_errorbars.png)
+
+Blue circles and orange diamonds show the baseline and adaptive means in each error bin. Bars give pointwise 95% confidence intervals for those means from 10,000 stratified bootstrap samples of 330 scene blocks. Each block keeps related fields and all their scans together. Counts below the plots include negative avoidance and scans that reached a limit. The two rules can place the same field in different bins.
+
+Across both cohorts, a scan meets both criteria when avoidance is at least 50% and output NRMSE is at most 1% for the same $k$. This evaluation includes scans that stopped at a limit. The false convergence rate uses only scans that declared convergence.
+
+| Pooled result | Baseline | Type-specific adaptive |
+| --- | ---: | ---: |
+| Both criteria met at $k=5$ | 41.29% | 43.49% |
+| Both criteria met at $k=10$ | 48.01% | 51.49% |
+| Mean readings per scan | 4,706.1 | 5,257.0 |
+| Scans declaring convergence | 49.43% | 22.94% |
+| Output NRMSE above 1% at $k=10$ among declared convergences | 951 / 4,745 (20.04%) | 6 / 2,202 (0.27%) |
+
+[Bin counts, means and intervals (CSV)](results_adaptive_by_type/avoidance_by_nrmse_bin.csv) · [Plotting script](results_adaptive_by_type/plot_avoidance_errorbars.py)
+
+To regenerate both charts and the CSV from the saved scans, run this command from the repository root. Use `--out` to save the three files in another directory.
+
+```bash
+python3 -B results_adaptive_by_type/plot_avoidance_errorbars.py
+```
+
+#### Individual scans in the holdout cohort
 
 Each panel compares the same 4,800 holdout conditions. The top row shows $A_5$ and the bottom row shows $A_{10}$. Each horizontal coordinate is the full output-grid NRMSE at the corresponding oversampling factor. The shaded area marks at least 50% avoidance and at most 1% NRMSE. The rates include all scans, even those outside the detail view or stopped at a limit.
 
