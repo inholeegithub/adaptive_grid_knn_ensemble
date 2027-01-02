@@ -5,6 +5,12 @@ python scan_7stage_retrain.py --full-grid --scan-order spiral --option 5 --shape
 python scan_7stage_retrain.py --scan-order 2 --option all --scan-mode 0 --model 0
 python scan_7stage_retrain.py --option 1 2 3 --function-modes 1=1 2=2 3=0 --shape 65 65
 python scan_7stage_retrain.py --scan-mode 2 --model 2 --option 13
+python scan_7stage_retrain.py --signal-mode auto --option 7 --value-type real
+python scan_7stage_retrain.py --signal-mode auto_once --option 7 --value-type real
+python scan_7stage_retrain.py --joint-stopping stagewise_by_mode --signal-mode low_frequency --option 7 --value-type real
+python scan_7stage_retrain.py --joint-stopping stagewise_by_mode --signal-mode high_frequency --option 9 --value-type complex
+python scan_7stage_retrain.py --joint-stopping stagewise_by_mode --signal-mode defect --option 5 --value-type complex
+python scan_7stage_retrain.py --joint-stopping stagewise_optimized --signal-mode defect --option 5 --value-type complex
 Register instruments under "measure" in FUNCTIONS. See scan_7stage_retrain.ipynb for examples.
 Importing this module does not start a scan. Call run_configured or run_all to begin.
 """
@@ -84,8 +90,103 @@ JOINT_SMOOTHING = "qr"       # Noise branch only. Alternatives: "svd" (Fourier b
 JOINT_REUSE = True           # Reuse the frequency order and final predictions in Hybrid.
 JOINT_EARLY_LOCAL = True    # Check local convergence one stage earlier.
 JOINT_ADAPTIVE_ORDER = False # Set True to select cubic or quintic transfer on fresh probes.
+ADAPTIVE_STAGE3_GRID = False  # From Stage 3, reassess the spacing before each new global grid.
+NEXT_GRID_OVERSAMPLING = 2.0  # Use up to 1 / this factor of the proposed Nyquist frequency to identify low bandwidth.
 JOINT_ERROR = .003          # Relative L2 threshold on fresh check points.
-JOINT_STOPPING = "low_noise_only"  # Alternatives: "baseline", "strict", "adaptive", "adaptive_spatial".
+SIGNAL_MODE = "legacy"       # Joint Scan only. Also "auto", "auto_once", "low_frequency", "high_frequency" or "defect".
+# "auto" checks for missed defects as new readings arrive. "auto_once" freezes the Stage 2 decision.
+JOINT_STOPPING = "low_noise_only"  # Also "baseline", "strict", "adaptive", "adaptive_spatial" or a stagewise rule below.
+# Stagewise rules: "stagewise" (shared), "stagewise_by_mode" (examples), "stagewise_optimized" (fitted).
+# Each row holds (ordinary, secondary) prediction NRMSE limits as fractions. 0.001 means 0.1%.
+# Stage 1 fits the pilot. Secondary limits cover confirmation, broad-spectrum checks and smoothing.
+# "continuous_noise" uses this schedule and adapts spectral shrinkage and the corrected stopping limit.
+# "stagewise" uses this common schedule for all signals.
+STAGE_TOLERANCES = {
+    2: (.001, None),  # Pilot verification only (0.1%).
+    3: (.003, .010),
+    4: (.003, .010),
+    5: (.003, .010),
+    6: (.003, .010),
+    7: (.003, .010),
+}
+
+# Set JOINT_STOPPING = "stagewise_by_mode" and choose SIGNAL_MODE = "auto" or a key below.
+# These editable examples are starting values. Only eligible stages can stop a scan.
+STAGE_TOLERANCES_BY_MODE = {
+    "low_frequency": {   # Try OPTION = 7 with VALUE_TYPE = "real"
+        2: (.0010, None),   # Pilot verification only.
+        3: (.0030, .0060),
+        4: (.0040, .0070),
+        5: (.0050, .0080),
+        6: (.0060, .0090),
+        7: (.0075, .0100),
+    },
+    "high_frequency": {  # Try OPTION = 9 with VALUE_TYPE = "complex"
+        3: (.0010, .0030),
+        4: (.0015, .0040),
+        5: (.0020, .0050),
+        6: (.0025, .0060),
+        7: (.0030, .0075),
+    },
+    "defect": {          # Try OPTION = 5 with VALUE_TYPE = "complex"
+        4: (.0010, .0020),  # First possible check for a broad spectrum with early local stopping.
+        5: (.0015, .0030),
+        6: (.0020, .0040),
+        7: (.0030, .0050),
+    },
+}
+
+# Select "stagewise_optimized" with a manual SIGNAL_MODE or "auto". Limits are fractions.
+# Manual modes use matched_train, fitted on 300 synthetic fields shared by both models and data types.
+OPTIMIZED_STAGE_TOLERANCES_BY_MODE = {
+    "low_frequency": {
+        2: (0.0090, None),
+        3: (0.0060, 0.0060),
+        4: (0.0040, 0.0070),
+        5: (0.0050, 0.0080),
+        6: (0.0060, 0.0090),
+        7: (0.0075, 0.0100),
+    },
+    "high_frequency": {
+        3: (0.0010, 0.0090),
+        4: (0.0100, 0.0100),
+        5: (0.0100, 0.0100),
+        6: (0.0025, 0.0060),
+        7: (0.0030, 0.0075),
+    },
+    "defect": {
+        4: (0.0010, 0.0015),
+        5: (0.0040, 0.0040),
+        6: (0.0100, 0.0100),
+        7: (0.0030, 0.0050),
+    },
+}
+
+# Automatic routing uses auto_train. The Stage 2 pilot limit also controls additional screening.
+OPTIMIZED_AUTO_STAGE_TOLERANCES_BY_MODE = {
+    "low_frequency": {
+        2: (0.0025, None),
+        3: (0.0001, 0.0001),
+        4: (0.0050, 0.0050),
+        5: (0.0001, 0.0001),
+        6: (0.0060, 0.0060),
+        7: (0.0075, 0.0100),
+    },
+    "high_frequency": {
+        3: (0.0010, 0.0100),
+        4: (0.0005, 0.0005),
+        5: (0.0001, 0.0100),
+        6: (0.0001, 0.0001),
+        7: (0.0030, 0.0075),
+    },
+    "defect": {
+        4: (0.0010, 0.0015),
+        5: (0.0040, 0.0040),
+        6: (0.0100, 0.0100),
+        7: (0.0030, 0.0050),
+    },
+}
+
 LOW_NOISE_THRESHOLD_BY_TYPE = {"real": .004, "complex": .005}  # Stage 2 noise RMS / pilot RMS.
 ADAPTIVE_TOLERANCE_BY_TYPE = {"real": .0075, "complex": .003}
 ADAPTIVE_TOLERANCE = None    # None selects by data type. A fraction overrides both defaults for adaptive stopping.
@@ -2313,6 +2414,197 @@ def _line_features(line):
     return bandwidth,crest,tail,wide
 
 
+def _stage3_grid_enabled(value):
+    flag = ADAPTIVE_STAGE3_GRID if value is None else value
+    if not isinstance(flag, (bool, np.bool_)):
+        raise ValueError("adaptive_stage3_grid must be True or False.")
+    if flag and (isinstance(NEXT_GRID_OVERSAMPLING, (bool, np.bool_))
+                 or not isinstance(NEXT_GRID_OVERSAMPLING, (int, float, np.integer, np.floating))
+                 or not np.isfinite(NEXT_GRID_OVERSAMPLING) or NEXT_GRID_OVERSAMPLING < 1):
+        raise ValueError("NEXT_GRID_OVERSAMPLING must be finite and at least 1.")
+    return bool(flag)
+
+
+def _stage3_cross_grid(grid, original, stage2, lines, profiles, residuals, pilot_shape,
+                       pilot_rms, pilot_rank, coords, readings, check_limit):
+    """Reduce a smooth row/column grid using measurements available by the end of Stage 2."""
+    freq, error = stage2["stage_fmax"], stage2["check_nrmse"]
+    change = stage2["frequency_change"]
+    if (freq is None or error is None or change is None or pilot_rms <= 0 or
+            not np.isfinite([freq, error, change, pilot_rms]).all() or freq <= 0):
+        return original, "missing evidence"
+    if min(original) <= 2:
+        return original, "inactive axis"
+    if change > FMAX_REL_TOL or error > .25:
+        return original, "unstable frequency or large error"
+    bandwidth, crest = np.asarray(lines).T[:2]
+    if (not np.isfinite([*bandwidth, *crest, *residuals]).all() or
+            np.any(bandwidth > (np.asarray(pilot_shape)-1)/2) or max(crest) > 3):
+        return original, "profile bandwidth or curvature"
+    if max(residuals) > .002*pilot_rms:
+        return original, "profile residual"
+    _, evidence = _classify_signal(profiles, lines, pilot_shape, grid.unit_rc(coords), readings, error)
+    if _stage3_outlier(evidence):
+        return original, "isolated residual"
+    # The axes are (row, column), while physical lengths are (x, y).
+    cycles = freq * np.asarray(grid.lengths[::-1])
+    margin = max(int(max(crest) > 2), int(error > .01) + int(error > .10))
+    half = np.ceil(1.5*cycles) + margin
+    half = np.maximum(half, max(6, pilot_rank))
+    if check_limit is not None and check_limit < NRMSE_TARGET:
+        half += 1
+    target = np.minimum(original, 2*half+1).astype(int)
+    return target, "reduced" if np.any(target < original) else "unchanged"
+
+
+def _verified_pilot_grid(grid, stage2, lines, profiles, residuals, axes, pilot_values,
+                         coords, readings, check_limit):
+    """Test the smooth-field hypothesis using only already acquired Stage 2 data."""
+    freq, change, error = (stage2[key] for key in ("stage_fmax", "frequency_change", "check_nrmse"))
+    if any(x is None or not np.isfinite(x) for x in (freq, change, error)):
+        return None
+    if freq <= 0 or change > FMAX_REL_TOL or min(pilot_values.shape) < 4:
+        return None
+    scale = np.sqrt(np.mean(np.abs(pilot_values)**2))
+    bandwidth, crest = np.asarray(lines).T[:2]
+    spans = np.asarray(grid.lengths[::-1])
+    cycles = np.maximum(freq*spans, bandwidth)
+    intervals = np.asarray(pilot_values.shape)-1
+    if (not np.isfinite([scale, *cycles, *crest, *residuals]).all() or scale <= 0
+            or max(crest) > 2 or max(residuals) > .001*scale
+            or np.any(cycles > .75*intervals)):
+        return None
+    off_axis = np.all(coords != grid.intervals//2, axis=1)
+    if np.count_nonzero(off_axis) < 8:
+        return None
+    # Test the amplitude on the whole batch, including any calibration samples.
+    uv = grid.unit_rc(coords)
+    unit = grid.unit_axes(axes)
+    complex_field = np.iscomplexobj(readings)
+    envelope = np.abs(pilot_values) if complex_field else pilot_values
+    observed = np.abs(readings) if complex_field else readings
+    residual = np.abs(_surface(unit, envelope, 3)(points=uv)-observed)/scale
+    amp_rms = float(np.sqrt(np.mean(residual**2)))
+    if not (amp_rms <= .001 and residual.max() <= .005):
+        return None
+    field_rms = amp_rms
+    if complex_field:
+        # Factor out the two measured phase trends for this diagnostic only.
+        # Neither the final interpolant nor the convergence test uses this residual.
+        from scipy.interpolate import CubicSpline
+        pilot = pilot_values.copy()
+        check = readings[off_axis].copy()
+        for axis, trace in enumerate(profiles):
+            if np.min(np.abs(trace)) < .01*scale:
+                return None
+            phase = np.unwrap(np.angle(trace))
+            if np.max(np.abs(np.diff(phase))) >= np.pi/2:
+                return None
+            nodes = _nodes(grid.shape[axis], len(trace))
+            curve = CubicSpline(nodes, phase)
+            factor = np.exp(-1j*curve(axes[axis]))
+            pilot *= factor[:, None] if axis == 0 else factor[None, :]
+            check *= np.exp(-1j*curve(coords[off_axis, axis]))
+        residual = np.abs(_surface(unit, pilot, 3)(points=uv[off_axis])-check)/scale
+        field_rms = float(np.sqrt(np.mean(residual**2)))
+        if not (field_rms <= NRMSE_TARGET and residual.max() <= 3*NRMSE_TARGET):
+            return None
+    # Three intervals per cycle, with a margin for unresolved phase or a tighter check.
+    margin = int(error > NRMSE_TARGET)
+    if error > .001 and check_limit is not None and check_limit < NRMSE_TARGET:
+        margin += 1
+    target = np.maximum(intervals, 2*(np.ceil(1.5*cycles).astype(int)+margin))+1
+    return target, amp_rms, field_rms
+
+
+def _frequency_grid_plan(grid, proposed, last, bandwidth):
+    """Compare the latest resolved bandwidth to the Nyquist rate of the next proposed grid."""
+    counts = np.minimum(np.asarray(proposed, dtype=int), grid.shape)
+    freq = last.get("stage_fmax")
+    change = last.get("frequency_change")
+    valid = freq is not None and np.isfinite(freq) and freq > 0
+    stable = valid and change is not None and np.isfinite(change) and 0 <= change <= FMAX_REL_TOL
+    spans = np.asarray(grid.lengths[::-1])
+    cycles = np.maximum(freq*spans, bandwidth) if valid else np.full(2, np.nan)
+    # Use the mean physical pitch of the proposed grid, with both endpoints included.
+    ratio = 2*cycles/np.maximum(1, counts-1)
+    low = (counts > 2) & np.isfinite(ratio) & (ratio <= 1/NEXT_GRID_OVERSAMPLING)
+    eligible = low & stable
+    cap = counts.copy()
+    cap[eligible] = 2*np.ceil(NEXT_GRID_OVERSAMPLING*cycles[eligible]).astype(int)+1
+    details = dict(grid_source_stage=last["stage"], grid_source_fmax=freq, grid_source_change=change,
+                   grid_frequency_stable=bool(stable), grid_oversampling=NEXT_GRID_OVERSAMPLING)
+    for i, axis in enumerate(("y", "x")):
+        details["grid_proposed_n"+axis] = int(counts[i])
+        details["grid_nyquist_ratio_"+axis] = float(ratio[i]) if np.isfinite(ratio[i]) else None
+        details["grid_low_"+axis] = bool(low[i])
+    return eligible, np.minimum(counts, cap), details
+
+
+def _resolved_profiles(grid, profiles, residuals, rms, crest):
+    """Require a smooth measured signal before relying on its global bandwidth."""
+    if not np.isfinite([rms, *residuals, *crest]).all() or rms <= 0 or max(crest) > 4:
+        return False
+    if max(residuals) <= .002*rms:
+        return True
+    # A smooth power field can have a cusp in its amplitude at a null.
+    for samples, n in zip(profiles, grid.shape):
+        if np.iscomplexobj(samples) or np.min(samples) < 0:
+            return False
+        power = (samples/rms)**2
+        scale = np.sqrt(np.mean(power**2))
+        nodes = _nodes(n, len(samples))/(n-1)
+        if not (np.isfinite(scale) and scale > 0 and _profile_noise(nodes, power) <= .002*scale):
+            return False
+    return True
+
+
+def _next_smooth_grid(grid, current, proposed, last, tolerance):
+    """Limit growth after a near miss on a smooth field. Never change the stopping threshold."""
+    freq, change, error = (last[key] for key in ("stage_fmax", "frequency_change", "check_nrmse"))
+    if any(x is None or not np.isfinite(x) for x in (freq, change, error, tolerance)):
+        return proposed
+    if freq <= 0 or tolerance <= 0 or change > FMAX_REL_TOL:
+        return proposed
+    if last.get("validation_pass") is False or error > NRMSE_TARGET:
+        return proposed
+    # A fourth-order error model estimates the required interval count for smooth cubic fits.
+    growth = max(1., error/tolerance)**.25
+    required = 3*freq*np.asarray(grid.lengths[::-1])
+    target = 1 + 2*np.ceil(np.maximum(required, growth*(current-1))/2).astype(int)
+    return np.minimum(proposed, np.maximum(current+2, target))
+
+
+def _refine_smooth_axis(nodes, count, values, axis):
+    """Keep measured lines and bisect intervals with the largest estimated interpolation error."""
+    if count <= len(nodes):
+        return nodes
+    widths = np.diff(nodes)
+    eligible = np.flatnonzero(widths > 1)
+    samples = np.moveaxis(values, axis, 0)
+    slopes = np.diff(samples, axis=0)/widths[:, None]
+    curvature = 2*np.diff(slopes, axis=0)/(widths[:-1]+widths[1:])[:, None]
+    rms = np.sqrt(np.mean(np.abs(curvature)**2, axis=1))
+    priority = widths.astype(float)**2 * np.maximum(np.r_[rms[0],rms], np.r_[rms,rms[-1]])
+    order = np.lexsort((-widths[eligible], -priority[eligible]))
+    idx = eligible[order[:count-len(nodes)]]
+    result = np.sort(np.r_[nodes, nodes[idx]+widths[idx]//2])
+    # Near the input resolution several intervals can already have unit width.
+    while len(result) < count:
+        gaps = np.diff(result)
+        available = np.flatnonzero(gaps > 1)
+        if not available.size:
+            break
+        take = available[np.argsort(-gaps[available], kind="stable")[:count-len(result)]]
+        result = np.sort(np.r_[result, result[take]+gaps[take]//2])
+    return result
+
+
+def _stage3_outlier(features):
+    """Look for departures from a coherent background above a 0.001% RMS floor."""
+    return features["peak_fraction"] > max(.00001, 5*features["background_scatter"])
+
+
 def _profile_policy(lines):
     """Require consistent evidence along both axes, with no additional reads."""
     bw,crest,tail,wide = np.asarray(lines).T
@@ -2353,7 +2645,69 @@ def _shrink_singular_values(block, sigma):
     return (left*shrunk) @ right
 
 
-def _smooth_surface(axes, values, *, smoothing=None, cubic_backend="make_interp_spline"):
+def _noise_weight(ratio):
+    """Interpolate in power, with equal weights at the target NRMSE."""
+    return (ratio / np.hypot(ratio, NRMSE_TARGET))**2
+
+
+def _continuous_profile_test(grid, profiles, residuals, rms, shape, pilot_limit):
+    """Screen for broadband noise without a fixed upper noise cutoff."""
+    if not (rms > 0 and min(residuals) > pilot_limit*rms and max(residuals) <= 3*min(residuals)):
+        return False
+    # Avoid assigning detail resolved by a denser profile to a coarser Fourier grid.
+    if any(len(p) > n for p, n in zip(profiles, shape)):
+        return False
+    # A cusp at a zero of a measured magnitude can disappear in the power profile.
+    if all(np.isrealobj(p) and np.min(p) >= 0 for p in profiles):
+        for n, profile in zip(grid.shape, profiles):
+            u = _nodes(n, len(profile))/(n-1)
+            if _profile_noise(u, (profile/rms)**2) <= pilot_limit:
+                return False
+    return True
+
+
+def _noise_limit(limits, weight):
+    """Interpolate the squared tolerances without exceeding the secondary ceiling."""
+    primary, ceiling = limits
+    return float(np.sqrt((1-weight)*min(primary, ceiling)**2 + weight*ceiling**2))
+
+
+def _borderline_noise_test(observed, residual, sigma, limit):
+    """Flag a corrected power margin within one empirical standard error of zero."""
+    margin = abs(residual)**2 - limit**2*abs(observed)**2 - (1-limit**2)*sigma**2
+    return bool(abs(margin.mean()) <= margin.std(ddof=1)/np.sqrt(margin.size))
+
+
+def _even_basis(nodes, basis):
+    """Orthonormal coordinates for the even subspace followed by its complement."""
+    if basis is None:
+        # Unprojected data use paired indices, with the middle sample left alone.
+        eye = np.eye(len(nodes))
+        half = (len(nodes)+1)//2
+        even = (eye + eye[::-1])[:, :half]
+    else:
+        # Centered cosines evaluated at the actual sites also work on rounded grids.
+        half = (basis.shape[1]+1)//2
+        cosines = np.cos((2*np.pi/1.5)*(nodes[:, None]-.5)*np.arange(half))
+        even = basis.conj().T @ cosines
+    return np.linalg.qr(even, mode="complete")[0]
+
+
+def _noise_blend(block, sigma, axes, bases, weight):
+    """Retain both even and asymmetric components, shrinking each block at its own noise edge."""
+    whole = _shrink_singular_values(block, sigma)
+    if weight == 0:
+        return whole
+    y, x = [_even_basis(nodes, q) for nodes, q in zip(axes, bases)]
+    parts = y.conj().T @ block @ x.conj()
+    my, mx = ((n+1)//2 for n in block.shape)
+    for rows in (slice(None, my), slice(my, None)):
+        for cols in (slice(None, mx), slice(mx, None)):
+            parts[rows, cols] = _shrink_singular_values(parts[rows, cols], sigma)
+    return (1-weight)*whole + weight*(y @ parts @ x.T)
+
+
+def _smooth_surface(axes, values, *, smoothing=None, cubic_backend="make_interp_spline", noise_info=None):
     """Estimate noise from the Fourier residual, then shrink a projected or measured matrix."""
     method = _resolve_smoothing(smoothing)
     factors = []
@@ -2373,11 +2727,19 @@ def _smooth_surface(axes, values, *, smoothing=None, cubic_backend="make_interp_
     block = qy.conj().T @ values @ qx.conj()
     residual = values-qy@block@qx.T
     sigma = np.linalg.norm(residual)/np.sqrt(values.size-block.size)
+    matrix = values if method == "direct_svd" else block
+    if noise_info is None:
+        coef = _shrink_singular_values(matrix, sigma)
+    else:
+        rms = float(np.sqrt(np.mean(abs(values)**2)))
+        ratio = float(sigma/rms) if rms > 0 else 0.
+        weight = float(_noise_weight(ratio))
+        bases = (None, None) if method == "direct_svd" else (qy, qx)
+        coef = _noise_blend(matrix, sigma, axes, bases, weight)
+        noise_info.update(smoothing_noise_ratio=ratio, smoothing_weight=weight)
     if method == "direct_svd":
-        filtered = _shrink_singular_values(values, sigma)
-        return _surface(axes, filtered, 3, cubic_backend=cubic_backend), sigma
+        return _surface(axes, coef, 3, cubic_backend=cubic_backend), sigma
 
-    coef = _shrink_singular_values(block, sigma)
     if method == "qr":
         coef = iy @ coef @ ix.T
 
@@ -2445,8 +2807,90 @@ def _cross_columns(block, nodes, count):
     return np.sort(chosen)
 
 
+AUTOMATIC_SIGNAL_MODES = ("auto", "auto_once")
+SIGNAL_MODES = ("legacy", *AUTOMATIC_SIGNAL_MODES, "low_frequency", "high_frequency", "defect")
+
+
+def _resolve_signal_mode(value):
+    value = SIGNAL_MODE if value is None else value
+    if not isinstance(value, str) or value not in SIGNAL_MODES:
+        raise ValueError(f"signal_mode must be one of {SIGNAL_MODES}.")
+    return value
+
+
+def _classify_signal(profiles, lines, pilot_shape, positions, readings, error):
+    """Classify from measured profiles, sampled amplitudes and pilot prediction error."""
+    energy = unresolved = 0.
+    basis = []
+    amplitude = np.abs(readings) if np.iscomplexobj(readings) else readings
+    scale = np.sqrt(np.mean(amplitude**2))
+    for trace, count, t in zip(profiles, pilot_shape, positions.T):
+        # Compare spectral power to the pilot Nyquist limit along each physical axis.
+        centered = trace - np.mean(trace)
+        power = np.abs(np.fft.fft(centered * np.hanning(len(trace))))**2 / len(trace)**2
+        cycles = np.abs(np.fft.fftfreq(len(trace))) * (len(trace)-1)
+        energy += power.sum()
+        unresolved += power[cycles > .5*(count-1)].sum()
+        # Estimate the repeating amplitude background without counting the endpoint twice.
+        a = np.abs(trace[:-1]) if np.iscomplexobj(trace) else trace[:-1]
+        spectrum = np.abs(np.fft.rfft(a - a.mean()))**2
+        spectrum[0] = 0.
+        peaks = np.argsort(-spectrum, kind="stable")[:2]
+        peaks = peaks[spectrum[peaks] > .05*spectrum.sum()]
+        phase = 2*np.pi*t[:,None]*peaks
+        basis.append(np.column_stack((np.ones_like(t),np.cos(phase),np.sin(phase))))
+    # A sparse disturbance can miss both central lines. Look for isolated residuals off the lines too.
+    matrix = (basis[0][:,:,None]*basis[1][:,None,:]).reshape(len(amplitude),-1)
+    keep = np.ones(len(amplitude),dtype=bool)
+    for _ in range(2):
+        coef = np.linalg.lstsq(matrix[keep],amplitude[keep],rcond=1.e-8)[0]
+        residual = np.abs(amplitude-matrix@coef)
+        sigma = 1.4826*np.median(residual)
+        keep = residual <= max(3*sigma,.01*scale)
+    relative_peak = residual.max()/scale if scale else 0.
+    crest = max(float(line[1]) for line in lines)
+    fraction = unresolved/energy if energy else 0.
+    isolated = bool(sigma <= .10*scale and residual.max() > max(5*sigma,.02*scale))
+    if crest > 4 or isolated:
+        detected = "defect"
+    elif fraction <= .20 and error is not None and error <= .05:
+        detected = "low_frequency"
+    else:
+        detected = "high_frequency"
+    return detected, dict(curvature_peak=crest, high_band_fraction=float(fraction),
+                          peak_fraction=float(relative_peak), isolated=isolated,
+                          background_scatter=float(sigma/scale) if scale else 0.)
+
+
+def _review_sites(grid, mask, base, allowance):
+    """Spread a finite check budget over a staggered grid, reusing local nodes when possible."""
+    if allowance < 32:
+        return np.empty((0, 2), int)
+    counts = grid.stage_shape(base, budget=2*allowance)
+    axes = [_nodes(n, k) for n, k in zip(grid.shape, counts)]
+    i, j = np.indices(tuple(map(len, axes)))
+    use = (i + j) % 2 == 1
+    rc = np.column_stack((axes[0][i[use]], axes[1][j[use]]))
+    return rc[~mask[tuple(rc.T)]]
+
+
+def _localized_residual(predicted, observed):
+    """Look for isolated large errors, including phase errors invisible in the amplitude."""
+    if len(observed) < 16:
+        return False
+    scale = np.sqrt(np.mean(abs(observed)**2))
+    residual = abs(observed - predicted)
+    spread = 1.4826*np.median(residual)
+    rms = np.sqrt(np.mean(residual**2))
+    return bool(scale > 0 and spread <= .05*scale
+                and residual.max() > max(.02*scale, 6*spread, 4*rms))
+
+
 ADAPTIVE_RULES = ("adaptive", "adaptive_spatial", "low_noise_only")
-JOINT_STOPPING_RULES = ("baseline", "strict", *ADAPTIVE_RULES)
+MODE_STAGEWISE_RULES = ("stagewise_by_mode", "stagewise_optimized")
+STAGEWISE_RULES = ("stagewise", "continuous_noise", *MODE_STAGEWISE_RULES)
+FIRST_MODE_STAGE = {"low_frequency": 2, "high_frequency": 3, "defect": 4}
+JOINT_STOPPING_RULES = ("baseline", "strict", *STAGEWISE_RULES, *ADAPTIVE_RULES)
 REGION_LIMIT = .014
 
 
@@ -2467,6 +2911,64 @@ def _stopping_settings(rule, base, value_type=None):
             or not np.isrealobj(base) or not 0 < base <= (NRMSE_TARGET if rule in ADAPTIVE_RULES else 1.)):
         raise ValueError("adaptive_tolerance must be a positive fraction at most NRMSE_TARGET.")
     return rule, float(base)
+
+
+def _stage_schedule(rule, overrides):
+    """Validate and copy all six stage limits before the first measurement."""
+    if rule not in ("stagewise", "continuous_noise"):
+        if overrides is not None:
+            raise ValueError(f"stage_tolerances requires one of {STAGEWISE_RULES}.")
+        return None
+    if not isinstance(STAGE_TOLERANCES, dict) or (overrides is not None and not isinstance(overrides, dict)):
+        raise ValueError("Stage tolerances must map stage numbers to pairs of fractions.")
+    rows = {**STAGE_TOLERANCES, **(overrides or {})}
+    if set(rows) != set(range(2, 8)) or not all(isinstance(s, (int, np.integer)) for s in rows):
+        raise ValueError("STAGE_TOLERANCES must cover exactly stages 2 through 7.")
+
+    def valid(value):
+        return (isinstance(value, (float, int, np.number)) and not isinstance(value, (bool, np.bool_))
+                and np.isrealobj(value) and np.isfinite(value) and 0 < value <= NRMSE_TARGET)
+
+    for stage, pair in rows.items():
+        if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+            raise ValueError(f"Stage {stage} requires an (ordinary, secondary) pair.")
+        primary, secondary = pair
+        secondary_valid = secondary is None if stage == 2 else valid(secondary)
+        if not valid(primary) or not secondary_valid:
+            raise ValueError(f"Stage {stage} limits must be positive fractions at most NRMSE_TARGET. "
+                             "Use None for the second entry of stage 2 only.")
+        rows[stage] = (float(primary), None if secondary is None else float(secondary))
+    return rows
+
+
+def _prepare_stage_schedules(rule, overrides, requested_mode):
+    """Validate every possible choice before reading the instrument."""
+    if rule not in MODE_STAGEWISE_RULES:
+        return _stage_schedule(rule, overrides), {}
+    if requested_mode == "legacy":
+        raise ValueError('Use signal_mode="auto", "auto_once", "low_frequency", "high_frequency" or "defect" '
+                         f'with joint_stopping="{rule}".')
+    profiles = STAGE_TOLERANCES_BY_MODE
+    if rule == "stagewise_optimized":
+        profiles = (OPTIMIZED_AUTO_STAGE_TOLERANCES_BY_MODE if requested_mode in AUTOMATIC_SIGNAL_MODES
+                    else OPTIMIZED_STAGE_TOLERANCES_BY_MODE)
+    if not isinstance(profiles, dict):
+        raise ValueError(f"{rule} requires a dictionary of signal modes and stage limits.")
+    if overrides is not None and not isinstance(overrides, dict):
+        raise ValueError("stage_tolerances must map stage numbers to pairs of fractions.")
+    modes = FIRST_MODE_STAGE if requested_mode in AUTOMATIC_SIGNAL_MODES else (requested_mode,)
+    schedules = {}
+    for name in modes:
+        first = FIRST_MODE_STAGE[name]
+        profile = profiles.get(name)
+        if not isinstance(profile, dict) or set(profile) != set(range(first, 8)):
+            raise ValueError(f"Provide {name} limits for stages {first} through 7.")
+        # Ineligible stages use placeholders only. The existing gate still excludes them.
+        schedules[name] = _stage_schedule("stagewise", {**profile, **(overrides or {})})
+    if requested_mode in AUTOMATIC_SIGNAL_MODES:
+        # Only the low-frequency path can pass pilot verification before routing is final.
+        return schedules["low_frequency"], schedules
+    return schedules[requested_mode], {}
 
 
 def _low_noise_threshold(mode):
@@ -2587,12 +3089,25 @@ def _relative_bend(field):
 def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                   order, scope, origin, spacing, max_checks, on_stage=None, *, cubic_backend=None, reuse=None,
                   early_local=None, adaptive_order=None, detail_analysis=None, smoothing=None, budget_control=None,
-                  joint_stopping=None, adaptive_tolerance=None):
+                  joint_stopping=None, adaptive_tolerance=None, stage_tolerances=None, signal_mode=None,
+                  adaptive_stage3_grid=None):
     """Run Joint Scan with optional enforcement of the cumulative measurement limit."""
     rule, base_tol = _stopping_settings(joint_stopping, adaptive_tolerance, mode)
+    adaptive_stage3_grid = _stage3_grid_enabled(adaptive_stage3_grid)
+    requested_mode = _resolve_signal_mode(signal_mode)
+    schedule, mode_schedules = _prepare_stage_schedules(rule, stage_tolerances, requested_mode)
+    selected_mode = initial_mode = None
+    reviewing = requested_mode == "auto"
+    review_counts = {}
+    review_events = {}
+    pending_defect = False
+    exact_pilot = False
+    signal_features = {}
+    screen_n = 0
     requested_rule = rule
     low_noise_threshold = _low_noise_threshold(mode) if rule == "low_noise_only" else None
     adaptive = rule in ADAPTIVE_RULES
+    fixed_limits = rule in ("baseline", "strict")
     spatial = rule == "adaptive_spatial"
     auto_base = adaptive_tolerance is None and ADAPTIVE_TOLERANCE is None
     pilot_rms = None
@@ -2602,6 +3117,7 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     controlled = _resolve_budget_control(budget_control)
     detail_analysis = _resolve_detail_analysis(detail_analysis)
     smoothing = _resolve_smoothing(smoothing)
+    noise_info = {} if rule == "continuous_noise" else None
     if cubic_backend is None:
         cubic_backend = JOINT_CUBIC
     early_local = JOINT_EARLY_LOCAL if early_local is None else early_local
@@ -2676,9 +3192,167 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     def score(surface,q):
         return _relative_error(surface(points=grid.unit_rc(q)),z[tuple(q.T)]) if len(q) else None
 
-    def checkpoint(surface,label,q,err,noise_rms=None,corrected=None, *, transfer=None, gate=None):
+    def select_mode(name):
+        nonlocal selected_mode, schedule
+        selected_mode = name
+        if mode_schedules:
+            schedule = mode_schedules[name]
+
+    def verified_grid():
+        sites = history[1]["fit_coords"]
+        check_limit = schedule[3][1] if schedule else confirm_tol
+        return _verified_pilot_grid(
+            grid, history[1], lines, profiles, residuals, axes, values,
+            sites, z[tuple(sites.T)], check_limit)
+
+    def stage3_grid(original):
+        low, freq_counts, plan = _frequency_grid_plan(grid, original, history[-1], bw)
+        points = np.vstack((pilot, history[1]["fit_coords"]))
+        check_limit = schedule[3][1] if schedule else confirm_tol
+        target, why = _stage3_cross_grid(
+            grid, original, history[1], lines, profiles, residuals, pilot_shape, rms,
+            rank_est, points, z[tuple(points.T)], check_limit)
+        screen_n = 0
+        verified = None
+        if why in ("isolated residual", "unstable frequency or large error",
+                   "profile bandwidth or curvature", "unchanged"):
+            verified = verified_grid()
+            if verified is not None and np.any(verified[0] < original):
+                target = np.minimum(original, verified[0])
+                why = "verified smooth"
+                # Reuse a verified pilot when even the usual 21-point check would exceed the original grid.
+                if np.array_equal(target, pilot_shape) and np.all(original <= grid.stage_shape(21)):
+                    why = "pilot reused"
+        # A smooth, resolved profile can exceed the coarse pilot's bandwidth. In this
+        # case the next grid can still be much denser than both measured bandwidths.
+        if (low.any() and why in ("profile bandwidth or curvature", "unstable frequency or large error")
+                and resolved_profiles and np.all(bw <= .75*(np.asarray(pilot_shape)-1))
+                and history[1]["check_nrmse"] is not None and np.isfinite(history[1]["check_nrmse"])):
+            _, evidence = _classify_signal(profiles, lines, pilot_shape, grid.unit_rc(points),
+                                           z[tuple(points.T)], history[1]["check_nrmse"])
+            if not _stage3_outlier(evidence):
+                margin = 2 if check_limit is not None and check_limit < NRMSE_TARGET else 0
+                target = np.minimum(original, np.maximum(freq_counts+margin, pilot_shape))
+                if np.any(target < original):
+                    why = "stable low bandwidth"
+        if np.any(target < original):
+            target = np.where(low, target, original)
+            if np.array_equal(target, original):
+                why = "frequency guard"
+            elif why == "pilot reused" and not np.array_equal(target, pilot_shape):
+                why = "verified smooth"
+        if why != "pilot reused" and np.any(original-1 > 2*(target-1)):
+            # A more than twofold pitch change warrants a check away from the central lines.
+            # Reserve enough budget for the original cross if that check fails.
+            cover = grid.stage_shape(21)
+            cap = np.minimum(original, shape)
+            r = min(*cap, max(10, 2*rank_est+7))
+            reserve = r*(sum(cap)-r)+48
+            if (np.any(cover > original) or
+                    (controlled and np.prod(cover)+reserve > limit-count())):
+                target, why = original, "limited coverage"
+            else:
+                check = _mesh(*[_nodes(n,d) for n,d in zip(shape,cover)])
+                check = check[~mask[tuple(check.T)]]
+                read(check)
+                screen_n = len(check)
+                sites = np.vstack((points, check))
+                _, evidence3 = _classify_signal(profiles, lines, pilot_shape, grid.unit_rc(sites),
+                                                z[tuple(sites.T)], history[1]["check_nrmse"])
+                if _stage3_outlier(evidence3):
+                    target, why = original, "spatial check"
+                else:
+                    target, why = np.maximum(target, cover), "covered"
+        details = dict(stage3_grid_reason=why, stage3_screen_n=screen_n,
+                       stage3_K_y=float(crest[0]), stage3_K_x=float(crest[1]),
+                       stage3_original_ny=int(original[0]), stage3_original_nx=int(original[1]))
+        if verified is not None:
+            details.update(pilot_envelope_rms=verified[1], pilot_residual_rms=verified[2])
+        details.update(plan)
+        return target, details
+
+    def next_grid(current, proposed):
+        # Recheck the latest transition while retaining evidence of localized defects.
+        last = history[-1]
+        low, _, plan = _frequency_grid_plan(grid, proposed, last, bw)
+        if not low.any() or not resolved_profiles:
+            return proposed, plan
+        tol = schedule[stage][0] if schedule else primary_tol
+        target = _next_smooth_grid(grid, current, proposed, last, tol)
+        floor = 1+2*np.ceil(1.5*bw).astype(int)
+        target = np.where(low, np.minimum(proposed, np.maximum(target, floor)), proposed)
+        if selected_mode != "low_frequency" and np.any(target < proposed):
+            # A narrow defect may first appear in the latest rows, columns or checks.
+            sites = np.vstack([h["fit_coords"] for h in history])
+            _, evidence = _classify_signal(profiles, lines, pilot_shape, grid.unit_rc(sites),
+                                           z[tuple(sites.T)], last["check_nrmse"])
+            plan["grid_local_residual"] = _stage3_outlier(evidence)
+            if plan["grid_local_residual"]:
+                return proposed, plan
+        return target, plan
+
+    def extra_screen(points):
         nonlocal checks
+        if not len(points):
+            return
+        read(points)
+        checks -= len(points)
+        review_counts[stage] = len(points)
+
+    def evidence(points, allow_frequency_change=False):
+        # Evaluate measured sites only. Order here is independent of the probe travel path.
+        observed = z[tuple(points.T)]
+        prior = pilot_surface(points=grid.unit_rc(points))
+        coords = np.vstack((initial_coords, points))
+        error = _relative_error(prior, observed)
+        # A nonperiodic plane can leave an edge residual in the harmonic background.
+        # Use the existing exact-pilot criterion on both independent batches.
+        if exact_pilot and error is not None and error < 1.e-10:
+            return "low_frequency"
+        if allow_frequency_change:
+            # Reassess bandwidth with both batches. Do not change the stopping tolerance.
+            check = coords[len(pilot):]
+            error = score(pilot_surface, check)
+            if error is not None and relative_noise is not None and relative_noise < 1:
+                error = np.sqrt(max(0., error**2-relative_noise**2)/(1-relative_noise**2))
+        guess, features = _classify_signal(profiles, lines, pilot_shape, grid.unit_rc(coords),
+                                           z[tuple(coords.T)], error)
+        isolated = features["isolated"] and features["background_scatter"] <= .05
+        sharp = selected_mode == "low_frequency" and _localized_residual(prior, observed)
+        if isolated or sharp:
+            return "defect"
+        if allow_frequency_change and guess != "defect":
+            return guess
+        return selected_mode
+
+    def checkpoint(surface,label,q,err,noise_rms=None,corrected=None, *, transfer=None, gate=None,
+                   test="prediction"):
+        nonlocal checks, primary_tol, confirm_tol, pending_defect
         nonlocal previous,limit,nominal_limit,radial_order,checked_surface,last_probes
+        if reviewing and stage >= 3:
+            # A positive defect signal is retained. A later batch missing it cannot disprove it.
+            if selected_mode == "defect":
+                if stage == 3 and stage not in review_events:
+                    sites = np.vstack(batches)
+                    _, observed = _classify_signal(profiles, lines, pilot_shape, grid.unit_rc(sites),
+                                                   z[tuple(sites.T)], None)
+                    review_events[stage] = ("localized residual confirmed" if observed["isolated"]
+                                            else "prior defect retained")
+            else:
+                fresh_sites = np.vstack(batches)
+                candidate = evidence(fresh_sites)
+                if candidate == "defect":
+                    pending_defect = True
+                    gate = False
+                    review_events[stage] = "defect detected, convergence blocked"
+                else:
+                    review_events.setdefault(stage, "mode retained")
+        if schedule is not None and stage > 1:
+            primary_tol, confirm_tol = schedule[stage]
+            if test == "adjusted" and noise_info:
+                confirm_tol = _noise_limit(schedule[stage], noise_info["smoothing_weight"])
+            if test in ("confirmation", "adjusted", "broad spectrum"):
+                primary_tol = confirm_tol
         field = surface(shape)
         idx = tuple(q.T) if len(q) else None
         if reuse or spatial:
@@ -2779,11 +3453,35 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                  validation_score=validation_score, validation_worst=worst_region,
                  validation_sigma=validation_sigma, validation_bend=bend,
                  validation_coords=validation, checked=len(q)+len(validation))
+        if test == "adjusted" and noise_info:
+            h.update(noise_info)
+        if requested_mode != "legacy":
+            h.update(requested_signal_mode=requested_mode, signal_mode=selected_mode,
+                     signal_screen_n=screen_n if stage==2 else 0)
+            if reviewing:
+                h.update(initial_signal_mode=initial_mode, signal_review_n=review_counts.get(stage, 0),
+                         signal_review=review_events.get(stage), defect_pending=pending_defect)
+            if stage==2:
+                h.update(signal_features=signal_features.copy(), pilot_error_limit=pilot_limit)
+        if schedule is not None:
+            # The minimum stage and probe count still determine eligibility.
+            limit_used = primary_tol if gate else None
+            error = corrected if test == "adjusted" else err
+            tolerance_pass = None if not gate else bool(error is not None and error <= limit_used)
+            h.update(stage_test=test if gate else None, prediction_tolerance=limit_used,
+                     tolerance_pass=tolerance_pass)
         if transfer is not None:
             h.update(transfer)
+            if "grid_source_stage" in h:
+                h["grid_reduced"] = any(n < h["grid_proposed_n"+a]
+                                        for n, a in zip(h["working_shape"], ("y","x")))
+                h["grid_mean_dy"], h["grid_mean_dx"] = (
+                    length/(n-1) for length,n in zip(grid.lengths[::-1],h["working_shape"]))
         _record_stage(history, h, times, detail_analysis)
         if on_stage:
             on_stage(h)
+        if schedule is not None:
+            return stable and tolerance_pass is True
         if adaptive:
             return decision is True
         return stable and err is not None and err<=primary_tol
@@ -2805,18 +3503,58 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     label = "pilot spline"
     checkpoint(surface,label,[],None)
     stage,batches = 2,[]
-    lines, residuals = [], []
+    lines, residuals, profiles = [], [], []
     for axis,n in enumerate(shape):
         u = _nodes(n,max(33,2*int(np.ceil(n/20))+1))
         rc = np.tile(extent//2,(len(u),1))
         rc[:,axis] = u
         read(rc)
-        residuals.append(_profile_noise(u/(n-1), z[tuple(rc.T)]))
+        profiles.append(z[tuple(rc.T)])
+        residuals.append(_profile_noise(u/(n-1), profiles[-1]))
         lines.append(_line_features(z[tuple(rc.T)]) if len(rc)>=5 else (1,0.,0.,0.))
     q = probes(12 if nominal_limit<4000 else 24)
     read(q)
     err = score(surface,np.vstack(batches))
     label = "pilot verification"
+    pilot_limit = schedule[2][0] if schedule is not None else .001
+    selected_mode = requested_mode
+    if requested_mode in AUTOMATIC_SIGNAL_MODES:
+        def classify():
+            coords = np.vstack([pilot, *batches])
+            return _classify_signal(profiles, lines, values.shape, grid.unit_rc(coords),
+                                    z[tuple(coords.T)], err)
+        selected_mode, signal_features = classify()
+        # When a coherent background could hide an off-axis defect, sample the remaining area.
+        # Keep enough room for noise calibration, later checks and continued acquisition.
+        if (selected_mode != "defect" and err is not None and err > pilot_limit
+                and signal_features["background_scatter"] <= .05
+                and min(checks, limit-count()) >= 768):
+            screen = _regional_probes(mask, stage, 256)
+            if len(screen):
+                read(screen)
+                screen_n = len(screen)
+                checks -= screen_n
+                q = np.vstack((q, screen))
+                err = score(surface, np.vstack(batches))
+                selected_mode, signal_features = classify()
+        initial_mode = selected_mode
+        if reviewing:
+            initial_coords = np.vstack([pilot, *batches])
+            pilot_surface = surface
+            exact_pilot = (initial_mode == "defect" and err is not None and err < 1.e-10
+                           and signal_features["high_band_fraction"] <= .20)
+            if selected_mode == "low_frequency" and err is not None and err <= pilot_limit:
+                # Do not accept a smooth pilot without a separate check away from known sites.
+                fresh = _independent_probes(grid, mask, stage+7, min(80, checks-48, limit-count()-48))
+                if len(fresh) >= 24:
+                    extra_screen(fresh)
+                    selected_mode = evidence(fresh)
+                    review_events[stage] = "pilot checked for defects"
+                    q = np.vstack((q, fresh))
+                    err = score(surface, np.vstack(batches))
+                else:
+                    review_events[stage] = "insufficient pilot check budget"
+        select_mode(selected_mode)
     if adaptive:
         segments = _calibration_lines(shape)
         sites = np.unique(np.vstack(segments), axis=0)
@@ -2838,68 +3576,129 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
             primary_tol = confirm_tol = min(NRMSE_TARGET, float(np.hypot(base_tol, relative_noise)))
         else:
             primary_tol = confirm_tol = base_tol
-    accepted = checkpoint(surface,label,q,err,gate=err is not None and err<1.e-10)
+    if requested_mode == "legacy":
+        pilot_gate = schedule is not None or (err is not None and err < 1.e-10)
+    else:
+        pilot_gate = selected_mode == "low_frequency" and (
+            schedule is not None or (err is not None and err <= pilot_limit))
+    if reviewing:
+        pilot_gate = pilot_gate and review_counts.get(2, 0) >= 24
+    accepted = checkpoint(surface,label,q,err,gate=pilot_gate)
     bw,crest,_,_ = np.array(lines).T
     active = np.array([np.ptp(values,axis=j).any() or crest[j]>0 for j in (0,1)])
     noisy,tail_weight = _profile_policy(lines)
-    local = (max(crest)>4 or noisy) and active.all()
+    local = ((max(crest)>4 or noisy) and active.all()
+             if selected_mode == "legacy" else selected_mode == "defect")
+    symmetric_pilot = selected_mode == "defect" and any(
+        np.allclose(values, np.flip(values, axis), rtol=0., atol=1.e-12*np.max(abs(values)))
+        for axis in (0, 1))
     original_min_stage = 5 if noisy else 6
     local_min_stage = original_min_stage - int(early_local)
     # Broad spectral tails indicate possible noise. Concentrated curvature favors local refinement.
     # Start one octave coarser for sparse, high-contrast residuals to localize before densifying.
     coarse = local and not noisy and err is not None and err>.2
     rank_est = np.linalg.matrix_rank(values,tol=1.e-5*np.linalg.norm(values))
-    # Both central profiles must indicate moderate unresolved variation.
+    # Check both central profiles before allowing spectral smoothing.
     # A fixed lattice is used only when the nominal sampling density supports it.
     rms = np.sqrt(np.mean(np.abs(values)**2))
     smoothing_shape = grid.stage_shape(33)
-    smooth = (rms>0 and min(residuals)>.005*rms and max(residuals)<.02*rms
+    noise_candidate = (_continuous_profile_test(grid, profiles, residuals, rms, smoothing_shape, pilot_limit)
+                       if noise_info is not None else rms>0 and min(residuals)>.005*rms and max(residuals)<.02*rms)
+    smooth = (selected_mode in ("legacy", "low_frequency") and noise_candidate
               and limit-count()>=np.prod(smoothing_shape)+192 and checks>=192)
-    if smooth:
-        axes = [_nodes(n,k) for n,k in zip(shape,smoothing_shape)]
-        validation = []
-        reason = "noise check failed"
-        for stage in (3,4):
-            batches = []
-            if stage==3:
-                surface, sigma = _smooth_surface(grid.unit_axes(axes), lattice(*axes),
-                                                 smoothing=smoothing, cubic_backend=_stage_cubic_backend(cubic_backend, stage))
-                label = "spectral shrinkage" if smoothing != "direct_svd" else "direct SVD shrinkage"
-            if limit-count()<96:
-                reason = "budget" if controlled else "grid capacity"
-                break
-            q = probes(96)
-            read(q)
-            validation.append(q)
-            all_q = np.vstack(validation)
-            observed = z[tuple(all_q.T)]
-            residual = surface(points=grid.unit_rc(all_q))-observed
-            signal = np.mean(abs(observed)**2)-sigma**2
-            corrected = (np.sqrt(max(0.,np.mean(abs(residual)**2)-sigma**2)/signal)
-                         if signal>0 else None)
-            passed = checkpoint(surface,label,q,score(surface,q),sigma,corrected,gate="smooth" if stage==4 else None)
-            change = history[-1]["frequency_change"]
-            if (stage==4 and change is not None and change<=FMAX_REL_TOL
-                    and (passed if adaptive else corrected is not None and corrected<=confirm_tol)):
-                reason = "noise confirmed"
-    elif accepted and err<1.e-10:
+    local_start = 3
+    resolved_profiles = (adaptive_stage3_grid and not noisy and
+                         _resolved_profiles(grid, profiles, residuals, rms, crest))
+    if accepted and pilot_gate and not smooth:
         reason = "stable"
-    elif previous is None and np.ptp(z[mask])==0:
+    elif previous is None and np.ptp(z[mask])==0 and not smooth:
         reason = "no spectrum"
     else:
         confirm = False
+        validation = []
         for stage in range(3,8):
             batches = []
             if checks<2 or limit-count()<2:
-                reason = "budget" if controlled else ("probe limit" if checks<2 else "grid capacity")
+                reason = "budget" if controlled else "grid capacity"
+                if checks < 2 and (smooth or not controlled):
+                    reason = "probe limit"
+                break
+            if reviewing and stage == 3 and (selected_mode != "defect" or exact_pilot):
+                # Limit extra reads on small grids and leave room for future validation.
+                room = limit-count()
+                allowance = min(1024, checks-768, room//10)
+                if exact_pilot or selected_mode == "low_frequency" or signal_features["background_scatter"] <= .05:
+                    sites = _review_sites(grid, mask, 45 if noisy else 41, allowance)
+                    if len(sites):
+                        extra_screen(sites)
+                        revised = evidence(sites, allow_frequency_change=not exact_pilot)
+                        if exact_pilot and revised == "low_frequency":
+                            local = False
+                        review_events[stage] = ("spatial check, mode retained" if revised == selected_mode
+                                                else f"{selected_mode} -> {revised}")
+                        select_mode(revised)
+                        smooth = (smooth and selected_mode == "low_frequency"
+                                  and limit-count()>=np.prod(smoothing_shape)+192)
+            if pending_defect or (selected_mode == "defect" and not local):
+                if controlled and limit-count() < 80:
+                    reason = "budget"
+                    break
+                if pending_defect:
+                    review_events[stage] = f"{selected_mode} -> defect"
+                select_mode("defect")
+                pending_defect = False
+                local, smooth, confirm = True, False, False
+                local_start = stage
+                local_min_stage = max(local_min_stage, stage+1)
+                original_min_stage = max(original_min_stage, stage+1)
+                reason = "stage limit"
+            if smooth:
+                if stage == 3:
+                    axes = [_nodes(n,k) for n,k in zip(shape,smoothing_shape)]
+                    reason = "noise check failed"
+                    surface, sigma = _smooth_surface(grid.unit_axes(axes), lattice(*axes),
+                                                     smoothing=smoothing, noise_info=noise_info,
+                                                     cubic_backend=_stage_cubic_backend(cubic_backend, stage))
+                    label = "spectral shrinkage" if smoothing != "direct_svd" else "direct SVD shrinkage"
+                batch = 192 if stage == 5 else 96
+                if limit-count() < batch or checks < batch:
+                    reason = "probe limit" if checks < batch else ("budget" if controlled else "grid capacity")
+                    break
+                q = probes(batch)
+                read(q)
+                validation.append(q)
+                all_q = np.vstack(validation)
+                observed = z[tuple(all_q.T)]
+                residual = surface(points=grid.unit_rc(all_q))-observed
+                signal = np.mean(abs(observed)**2)-sigma**2
+                corrected = (np.sqrt(max(0.,np.mean(abs(residual)**2)-sigma**2)/signal)
+                             if signal>0 else None)
+                # A single extra batch resolves a borderline result on either side of the limit.
+                # The fit and the noise estimate stay frozen throughout all checks.
+                extend = False
+                if noise_info:
+                    threshold = _noise_limit(schedule[stage], noise_info["smoothing_weight"])
+                    extend = (stage == 4 and signal > 0
+                              and _borderline_noise_test(observed, residual, sigma, threshold))
+                    noise_info.update(confirmation_pending=extend, pooled_checks=len(all_q))
+                passed = checkpoint(surface,label,q,score(surface,q),sigma,corrected,
+                                    gate="smooth" if stage>=4 else None, test="adjusted")
+                if pending_defect or stage < 4 or extend:
+                    continue
+                change = history[-1]["frequency_change"]
+                if (change is not None and change<=FMAX_REL_TOL
+                        and (corrected is not None and corrected<=confirm_tol if fixed_limits else passed)):
+                    reason = "noise confirmed"
                 break
             if confirm:
                 q = probes(16 if nominal_limit<4000 else 32)
                 read(q)
                 err = score(surface,q)
-                passed = checkpoint(surface,label,q,err,gate=True)
+                passed = checkpoint(surface,label,q,err,gate=True,test="confirmation")
+                if pending_defect:
+                    continue
                 delta = history[-1]["frequency_change"]
-                if passed or (not adaptive and delta is not None and delta<=FMAX_REL_TOL
+                if passed or (fixed_limits and delta is not None and delta<=FMAX_REL_TOL
                               and err is not None and err<=confirm_tol):
                     reason = "confirmed"
                     break
@@ -2907,10 +3706,34 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 continue
             stage_cubic = _stage_cubic_backend(cubic_backend, stage)
             transfer = None
-            if local:
+            if selected_mode == "low_frequency":
+                current = np.asarray(values.shape)
+                target = np.minimum(2*current-1, shape)
+                if adaptive_stage3_grid:
+                    target, transfer = next_grid(current, target)
+                if tuple(target)==values.shape:
+                    reason = "resolution"
+                    break
+                if adaptive_stage3_grid and np.any(target < np.minimum(2*current-1, shape)):
+                    new_axes = [_refine_smooth_axis(a, k, values, i)
+                                for i, (a, k) in enumerate(zip(axes, target))]
+                else:
+                    new_axes = [_nodes(n,k) for n,k in zip(shape,target)]
+                sites = _mesh(*new_axes)
+                if np.count_nonzero(~mask[tuple(sites.T)])+32 > limit-count():
+                    reason = "budget" if controlled else "grid capacity"
+                    break
+                axes = new_axes
+                values = lattice(*axes)
+                surface = _surface(grid.unit_axes(axes),values,3,cubic_backend=stage_cubic)
+                label = "low-frequency spline"
+                q = probes(32)
+                read(q)
+                err = score(surface,q)
+            elif local:
                 compare = False
                 scattered_fit = False
-                if stage==3:
+                if stage==local_start:
                     base = 45 if noisy else (21 if coarse else 41)
                     # Leave room for fresh checks and local refinement after the first tensor.
                     room = limit - count()
@@ -2948,6 +3771,11 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     quota = min(quota, np.count_nonzero(priority>=0))
                     if controlled:
                         quota = min(limit-count()-64, quota)
+                    if symmetric_pilot:
+                        # Resolve ties on mirror-symmetric fields by grid index, independent of roundoff.
+                        scale = np.max(abs(values))
+                        if scale > 0:
+                            priority = np.where(priority >= 0, np.round(priority/scale, 10), -1.)
                     idx = np.argsort(-priority.ravel(),kind="stable")[:quota]
                     i,j = np.unravel_index(idx,priority.shape)
                     read(np.column_stack((fine[0][i], fine[1][j])))
@@ -3001,21 +3829,34 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                     if max(bw)>15:
                         density = np.maximum(density,49)
                     density = np.where(active,density,2)
+                    if adaptive_stage3_grid:
+                        density, transfer = stage3_grid(density)
                 else:
+                    current = density
                     density = np.where(active,2*np.ceil(density*.7).astype(int)+1,2)
+                    if adaptive_stage3_grid:
+                        density, transfer = next_grid(current, density)
                 bend = .06 if max(density)>48 or (rank_est>=8 and min(bw)<5) else .72
+                covered = (stage == 3 and transfer is not None and
+                           transfer.get("stage3_grid_reason") in ("covered", "pilot reused"))
+                if covered:
+                    bend = 0.
                 axes = [_nodes(n,d,bend) for n,d in zip(shape,density)]
                 y,x = axes
                 # Squaring a nonnegative field and wide spectral support can increase rank.
                 reserve = 7 if mode=="real" or max(bw)>15 else 4
                 rank = min(len(y),len(x),max(10,2*rank_est+reserve))
-                transpose = bend<.5 and len(x)==len(y) and min(density)<48
+                fully_measured = covered and not np.any(~mask[np.ix_(y,x)])
+                if fully_measured:
+                    rank = min(len(y),len(x))
+                transpose = not covered and bend<.5 and len(x)==len(y) and min(density)<48
                 if transpose:
                     rank = min(rank,max(12,2*rank_est-3))
                     y,x = x,y
                 if stage>3:
                     rank = min(len(y),len(x),rank+6)
-                if controlled and rank*(len(y)+len(x)-rank)+48>limit-count():
+                cost = 0 if fully_measured else rank*(len(y)+len(x)-rank)
+                if controlled and cost+48>limit-count():
                     reason = "budget"
                     break
                 inset = 2 if transpose and len(y)>=rank+4 else 0
@@ -3033,22 +3874,52 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 for power in ([False,True] if positive and z[mask].min()>=0 else [False]):
                     p,c = (block**2,cols**2) if power else (block,cols)
                     values = np.empty((len(y),len(x)),dtype=z.dtype)
-                    values[rows] = p
-                    values[rest] = c @ np.linalg.pinv(p[:,keep],rcond=1.e-11) @ p
-                    values[np.ix_(rest,keep)] = c
-                    for k in (3,5,7,9,13,17):
+                    degrees = (3,5,7,9,13,17)
+                    if selected_mode == "high_frequency":
+                        # Weak singular directions of a noisy intersection can magnify errors.
+                        u, singular, vh = np.linalg.svd(p[:,keep], full_matrices=False)
+                        floor = min(.05*singular[0], 3*np.median(singular))
+                        retained = singular > max(floor, 1.e-9*singular[0])
+                        weights = vh[retained].conj().T / singular[retained]
+                        transfer_rows = weights @ (u[:,retained].conj().T @ p)
+                        values[rows] = p[:,keep] @ transfer_rows
+                        values[rest] = c @ transfer_rows
+                        if floor > 1.e-4*singular[0] or (relative_noise or 0.) > .001:
+                            degrees = (3,5)
+                    else:
+                        values[rows] = p
+                        values[rest] = c @ np.linalg.pinv(p[:,keep],rcond=1.e-11) @ p
+                        values[np.ix_(rest,keep)] = c
+                    for k in degrees:
                         trial = _surface(grid.unit_axes(axes),values.T if transpose else values,k,power,
                                          cubic_backend=stage_cubic)
                         error = score(trial,train_check)
                         candidates.append((error if error is not None else np.inf,k,trial,power))
                 err,degree,surface,power = min(candidates,key=lambda t:t[0])
+                if selected_mode == "high_frequency" and degree > 5:
+                    # A small error on a few points can hide edge oscillations in high-order splines.
+                    # Check the candidate against the measured cross before using the held-out probes.
+                    peak = max(np.max(abs(block)), np.max(abs(cols), initial=0.))
+                    rejected = []
+                    for err,degree,surface,power in sorted(candidates, key=lambda t:t[0]):
+                        if degree <= 5:
+                            break
+                        trial_peak = np.max(abs(surface(shape)))
+                        if np.isfinite(trial_peak) and trial_peak <= 2*peak:
+                            break
+                        rejected.append(degree)
+                    if rejected:
+                        transfer = dict(transfer or {}, rejected_spline_degrees=tuple(rejected))
                 q = q[1::2]
                 err = score(surface,q)
                 label = f"cross spline {degree}" + (" power" if power else "")
             gate = not local or stage >= original_min_stage or (stage >= local_min_stage and len(q) >= 16)
-            done = checkpoint(surface,label,q,err,transfer=transfer,gate=gate)
+            done = checkpoint(surface,label,q,err,transfer=transfer,gate=gate,
+                              test="broad spectrum" if noisy and local else "prediction")
+            if pending_defect:
+                continue
             change = history[-1]["frequency_change"]
-            noisy_pass = (not adaptive and noisy and local and change is not None and change <= FMAX_REL_TOL
+            noisy_pass = (fixed_limits and noisy and local and change is not None and change <= FMAX_REL_TOL
                           and err is not None and err <= confirm_tol)
             # An early exit needs both tests on a genuine refinement. Do not freeze a
             # still-changing surface by scheduling a premature confirmation batch.
@@ -3060,6 +3931,12 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 break
             confirm = (err is not None and err<=confirm_tol
                        and (not adaptive or history[-1]["validation_pass"] is not False))
+        if reviewing and batches and history[-1]["stage"] < stage:
+            # A spatial screen can leave insufficient room for a full reconstruction batch.
+            # Account for these reads without claiming convergence on the previous surface.
+            checkpoint(surface, label, np.vstack(batches), None, gate=False)
+    if pending_defect:
+        reason = "unresolved defect"
     if reuse and surface is checked_surface:
         field = history[-1]["mu_map"].copy(order="K")
         if last_probes is not None:
@@ -3083,10 +3960,18 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
         final_grid=final,frequency_note=None if f else "No usable spectrum",energy_fraction=fraction,
         joint_surface=surface,joint_method=label,cubic_backend=cubic_backend,joint_reuse=reuse,
         early_local=early_local,adaptive_order=adaptive_order,smoothing=smoothing if smooth else None,
+        adaptive_stage3_grid=adaptive_stage3_grid,
+        smoothing_noise_ratio=history[-1].get("smoothing_noise_ratio"),
+        smoothing_weight=history[-1].get("smoothing_weight"),
+        requested_signal_mode=requested_mode, signal_mode=selected_mode,
+        detected_signal_mode=selected_mode if requested_mode in AUTOMATIC_SIGNAL_MODES else None,
+        initial_signal_mode=initial_mode, signal_review_n=sum(review_counts.values()),
+        signal_reviews=review_events, defect_pending=pending_defect,
+        signal_features=signal_features, signal_screen_n=screen_n,
         requested_joint_stopping=requested_rule, low_noise_threshold=low_noise_threshold,
         joint_stopping=rule, adaptive_tolerance=base_tol if adaptive else None,
         calibration_n=calibration_n, validation_n=sum(h["validation_n"] for h in history),
-        estimated_noise_ratio=relative_noise, prediction_tolerance=primary_tol,
+        estimated_noise_ratio=relative_noise, prediction_tolerance=history[-1]["prediction_tolerance"],
         local_min_stage=local_min_stage if local and not smooth else None,
         accelerated_final=field,scan_order=order,order_scope=scope,
         scan_center=origin,turn_spacing=spacing,order_name=SCAN_ORDER_NAMES[order],model=model)
@@ -3770,9 +4655,11 @@ def scan_summary(result):
     summary = {key: result[key] for key in keys}
     summary.update(audit=result.get("audit"),stop_reason=result.get("stop_reason"))
     summary["k"] = summary["oversampling_factor"]
-    for key in ("early_local","adaptive_order","local_min_stage","smoothing",
+    for key in ("requested_signal_mode","signal_mode","detected_signal_mode","signal_screen_n","signal_features",
+                "initial_signal_mode","signal_review_n","signal_reviews","defect_pending",
+                "early_local","adaptive_order","adaptive_stage3_grid","local_min_stage","smoothing",
                 "requested_joint_stopping","low_noise_threshold","joint_stopping","adaptive_tolerance",
-                "estimated_noise_ratio","prediction_tolerance",
+                "estimated_noise_ratio","prediction_tolerance","smoothing_noise_ratio","smoothing_weight",
                 "calibration_n","validation_n",
                 "n_train_final","fmax_refit","refit_kind","refit_fit_s","refit_map_s",
                 "f_max_before", "n_fit", "n_fmax_extra", "fmax_mode", "fmax_budget", "fmax_limit",
@@ -4446,7 +5333,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                   threshold_policy,dynamic_rate,target_ratio,center_mode,pilot_fraction,rbf_pilot_tuning,
                   function_name=None, truth_reader=None, budget_control=None, fmax_refit=0, compare_refit=False, fmax_mode=0, fmax_budget=2048,
                   scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, detail_analysis=None, smoothing=None,
-                  joint_stopping=None, adaptive_tolerance=None):
+                  joint_stopping=None, adaptive_tolerance=None, stage_tolerances=None, signal_mode=None,
+                  adaptive_stage3_grid=None):
     known = scan_mode == 1
     function_name = function_name or FUNCTION_NAMES[option]
     independent = known and truth_reader is not None
@@ -4472,6 +5360,24 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
             changes = [f"{label} {h[key]:.5g}" if h[key] is not None else f"{label} —"
                        for key, label in stage_change_columns(value_type)]
             print("    Change from previous stage  |  " + "  |  ".join(changes))
+        if "stage3_grid_reason" in h:
+            print(f"    Stage 3 grid {h['stage3_original_ny']} × {h['stage3_original_nx']} -> "
+                  f"{h['working_shape'][0]} × {h['working_shape'][1]} | {h['stage3_grid_reason']}")
+        if h["stage"] == 2 and h.get("signal_mode"):
+            print(f"    Signal mode {h['requested_signal_mode']} -> {h['signal_mode']} | "
+                  f"Extra classification readings {h['signal_screen_n']}")
+        if h.get("signal_review"):
+            print(f"    Signal review | {h['signal_review']} | Extra readings {h['signal_review_n']}")
+        if h.get("stage_test"):
+            error = h["corrected_check"] if h["stage_test"] == "adjusted" else h["check_nrmse"]
+            value = "unavailable" if error is None else f"{error:.5%}"
+            print(f"    Stagewise {h['stage_test']} NRMSE {value} | Limit {h['prediction_tolerance']:.3%} | "
+                  f"Error test {'passed' if h['tolerance_pass'] else 'failed'}")
+        if h.get("confirmation_pending"):
+            print("    Borderline noise check. Stage 5 requires 192 more fresh readings.")
+        if h.get("smoothing_weight") is not None and h["stage"] == 3:
+            print(f"    Fitted noise ratio {h['smoothing_noise_ratio']:.3%} | "
+                  f"Component weight {h['smoothing_weight']:.3f}")
         if h.get("low_noise_threshold") is not None and h["stage"] == 2:
             print(f"    Noise cutoff {100*h['low_noise_threshold']:.2f}% | Selected rule {h['joint_stopping']}")
         if h.get("estimated_noise_ratio") is not None and h["stage"] == 2:
@@ -4488,6 +5394,8 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
                           f" | Noise RMS used {h['validation_sigma']:.4g}")
             print(f"    Independent checks {h['validation_n']} | NRMSE {label} | "
                   f"{'passed' if h['validation_pass'] else 'not verified'}")
+        if h.get("rejected_spline_degrees"):
+            print(f"    High-order spline peak check rejected degrees {h['rejected_spline_degrees']}")
         if h.get("transfer_n"):
             scores = h["transfer_nrmse"]
 
@@ -4507,11 +5415,14 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
              and base_stride is None and var_threshold=="auto" and center_check and center_mode==2
              and threshold_policy==2 and INITIAL_LIMIT>=81 and min(grid.shape)>=41
              and (not controlled or _joint_prior_limit(grid)>=600))
+    if not joint and _resolve_signal_mode(signal_mode) != "legacy":
+        raise ValueError("Signal modes require Joint Scan. Use its standard settings or signal_mode='legacy'.")
     if joint:
         scan = _joint_sample(grid,value_type,acquire,regression_model,phase_correction,rbf_configs,
                              energy_fraction,scan_order,order_scope,scan_center,turn_spacing,fmax_budget,report,
                              detail_analysis=detail_analysis, smoothing=smoothing, budget_control=controlled,
-                             joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance)
+                             joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance, stage_tolerances=stage_tolerances, signal_mode=signal_mode,
+                             adaptive_stage3_grid=adaptive_stage3_grid)
         scan["joint_spectrum"] = scan["history"][-1]["mu_map"]
         _joint_detail(scan,regression_model,rbf_configs,known and value_type=="complex",
                       center_mode,threshold_policy,dynamic_rate,target_ratio,fmax_budget)
@@ -4592,7 +5503,8 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False, _sources=None,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
                  fmax_refit=0, _compare_refit=False, budget_control=None, detail_analysis=None, smoothing=None,
-                 joint_stopping=None, adaptive_tolerance=None):
+                 joint_stopping=None, adaptive_tolerance=None, stage_tolerances=None, signal_mode=None,
+                 adaptive_stage3_grid=None):
     """Run validation (1) or measurement only (2). Return a mapping from function IDs to results.
 
     Set var_threshold="auto" to calibrate from initial readings, or supply a numeric initial threshold.
@@ -4639,7 +5551,9 @@ def run_selected(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, x_range=
                          fmax_refit=fmax_refit,compare_refit=_compare_refit,budget_control=budget_control,
                          fmax_mode=fmax_mode, fmax_budget=fmax_budget,
                          function_name=_sources[n][2], truth_reader=_sources[n][3], detail_analysis=detail_analysis,
-                         smoothing=smoothing, joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance,
+                         smoothing=smoothing, joint_stopping=joint_stopping,
+                         adaptive_tolerance=adaptive_tolerance, stage_tolerances=stage_tolerances, signal_mode=signal_mode,
+                         adaptive_stage3_grid=adaptive_stage3_grid,
                          scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing)
         for n in options
     }
@@ -4684,7 +5598,8 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
                  center_mode=1, pilot_fraction=.25, rbf_pilot_tuning=False,
                  scan_order=0, order_scope="all", scan_center=None, turn_spacing=None, fmax_mode=0, fmax_budget=2048,
                fmax_refit=0,budget_control=None,detail_analysis=None,smoothing=None,
-               joint_stopping=None, adaptive_tolerance=None):
+               joint_stopping=None, adaptive_tolerance=None, stage_tolerances=None, signal_mode=None,
+               adaptive_stage3_grid=None):
     """Return runs[model ID][function ID]. Select both models (0), KNN (1) or RBF (2)."""
     choice = check_regressor(regression_model, allow_both=True)
     models = (1,2) if choice==0 else (choice,)
@@ -4698,7 +5613,8 @@ def run_models(scan_mode, option, value_type, shape=DEFAULT_SHAPE, *, regression
     runs = {}
     for model in models:
         runs[model] = run_selected(scan_mode, numbers, value_type, grid.shape,
-            joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance,
+            joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance, stage_tolerances=stage_tolerances, signal_mode=signal_mode,
+            adaptive_stage3_grid=adaptive_stage3_grid,
             smoothing=smoothing, detail_analysis=detail_analysis, scan_order=scan_order, order_scope=order_scope, scan_center=scan_center, turn_spacing=turn_spacing,
             x_range=grid.x_range,y_range=grid.y_range,base_stride=base_stride,regression_scaling=grid.regression_scaling,
             budget_control=budget_control,fmax_refit=fmax_refit,fmax_mode=fmax_mode,fmax_budget=fmax_budget,
@@ -4814,6 +5730,26 @@ def stage_rows(cases):
                                 "validation_limit", "validation_score", "validation_worst",
                                 "validation_sigma", "validation_bend"):
                         record[key] = h.get(key)
+                    if "grid_source_stage" in h:
+                        record.update({k:v for k,v in h.items() if k.startswith("grid_")})
+                    if "stage3_grid_reason" in h:
+                        for key in ("stage3_grid_reason","stage3_screen_n","stage3_original_ny","stage3_original_nx",
+                                    "stage3_K_y","stage3_K_x","pilot_envelope_rms","pilot_residual_rms"):
+                            record[key] = h.get(key)
+                    if "requested_signal_mode" in h:
+                        for key in ("requested_signal_mode", "signal_mode", "signal_screen_n", "pilot_error_limit",
+                                    "initial_signal_mode", "signal_review_n", "signal_review", "defect_pending"):
+                            record[key] = h.get(key)
+                        record.update(h.get("signal_features", {}))
+                    if h.get("rejected_spline_degrees"):
+                        record["rejected_spline_degrees"] = h["rejected_spline_degrees"]
+                    if "smoothing_weight" in h:
+                        record.update(smoothing_weight=h["smoothing_weight"],
+                                      smoothing_noise_ratio=h["smoothing_noise_ratio"],
+                                      pooled_checks=h["pooled_checks"], confirmation_pending=h["confirmation_pending"])
+                    if "stage_test" in h:
+                        record.update(stage_test=h["stage_test"], tolerance_pass=h["tolerance_pass"],
+                                      corrected_check=h["corrected_check"])
                     record.update(_stage_change_fields(h))
                     for degree in (3, 5):
                         record[f"transfer_{degree}_nrmse"] = h.get("transfer_nrmse", {}).get(degree)
@@ -4832,7 +5768,13 @@ def comparison_rows(runs):
             def pct(key):
                 return 100*cal[key] if cal[key] is not None else None
             row = dict(option=number, function=s["function_name"], model=s["model_name"],
+                       adaptive_stage3_grid=s.get("adaptive_stage3_grid"),
                        regression_scaling=s["regression_scaling"],smoothing=s.get("smoothing"),
+                       smoothing_noise_ratio=s.get("smoothing_noise_ratio"),smoothing_weight=s.get("smoothing_weight"),
+                       requested_signal_mode=s.get("requested_signal_mode"),signal_mode=s.get("signal_mode"),
+                       signal_screen_n=s.get("signal_screen_n"),detected_signal_mode=s.get("detected_signal_mode"),
+                       initial_signal_mode=s.get("initial_signal_mode"),signal_review_n=s.get("signal_review_n"),
+                       defect_pending=s.get("defect_pending"),
                        requested_joint_stopping=s.get("requested_joint_stopping"),low_noise_threshold=s.get("low_noise_threshold"),
                        joint_stopping=s.get("joint_stopping"),adaptive_tolerance=s.get("adaptive_tolerance"),
                        estimated_noise_ratio=s.get("estimated_noise_ratio"),prediction_tolerance=s.get("prediction_tolerance"),
@@ -4926,10 +5868,14 @@ def _save_arrays(item, path):
     arrays = {name:item[name] for name in ("mask","measured","coords","coords_xy","stages",
                                           "prediction","reconstruction","variance")}
     if "joint_stopping" in item:
-        for key in ("requested_joint_stopping", "low_noise_threshold", "joint_stopping",
+        for key in ("requested_signal_mode", "signal_mode", "signal_screen_n",
+                    "requested_joint_stopping", "low_noise_threshold", "joint_stopping",
                     "adaptive_tolerance", "prediction_tolerance", "estimated_noise_ratio",
                     "validation_n", "calibration_n"):
             arrays[key] = item[key] if item[key] is not None else np.nan
+        if item.get("initial_signal_mode") is not None:
+            arrays.update(initial_signal_mode=item["initial_signal_mode"],signal_review_n=item["signal_review_n"],
+                          defect_pending=item["defect_pending"])
         arrays["validation_coords"] = np.vstack([h["validation_coords"] for h in item["history"]])
     arrays["budget_control"] = item["controlled"]
     arrays["budget_limit"] = item["budget"] if item["controlled"] else np.nan
@@ -4945,6 +5891,9 @@ def _save_arrays(item, path):
             arrays[key]=np.nan if item[key] is None else item[key]
     if item.get("smoothing") is not None:
         arrays["smoothing"] = item["smoothing"]
+        if item.get("smoothing_weight") is not None:
+            arrays["smoothing_noise_ratio"] = item["smoothing_noise_ratio"]
+            arrays["smoothing_weight"] = item["smoothing_weight"]
     arrays["accelerated_final"] = item["accelerated_final"]
     if item["accelerated_k10"] is not None:
         arrays["accelerated_k10"] = item["accelerated_k10"]
@@ -5087,7 +6036,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
             scan_order=0, order_scope="all", scan_center=None, turn_spacing=None,
             verbose=True, csv_path=None, stage_csv_path=None, data_dir=None, fmax_mode=None, fmax_budget=2048,
             fmax_refit=0, compare_refit=False, refit_csv_path=None,budget_control=None, detail_analysis=None, smoothing=None,
-            joint_stopping=None, adaptive_tolerance=None):
+            joint_stopping=None, adaptive_tolerance=None, stage_tolerances=None, signal_mode=None,
+            adaptive_stage3_grid=None):
     """Run both modes where possible (0), validation (1) or measurement only (2).
 
     Set scan_order to "rings" (1), "spiral" (2) or "raster" (3). Order 0 keeps the
@@ -5097,6 +6047,15 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
     Use report["raster_results"][mode][function]["measured"] for the raw spatial array.
     With the standard adaptive settings, budget_control=False removes the overall measurement
     cap. Joint Scan still uses its pilot, verification batches and convergence rules.
+    With SIGNAL_MODE="legacy" the previous routing and pilot checks are unchanged.
+    Set adaptive_stage3_grid=True to reassess each planned global grid from Stage 3
+    using the latest frequency change and bandwidth. Stopping limits are unchanged.
+    Set signal_mode="auto" to review the Stage 2 choice as new measurements arrive.
+    Use "auto_once" to freeze the Stage 2 choice, or force "low_frequency", "high_frequency"
+    or "defect". Both automatic settings can screen 256 sites at Stage 2. In "auto", a
+    low-frequency pilot exit needs an extra spatial check. Stage 3 may use up to 1,024
+    review sites. Localized evidence overrides an early stop and triggers local refinement
+    when the remaining stages and measurement budget allow it.
     The default "low_noise_only" selects adaptive_spatial at Stage 2 when the estimated
     relative noise is at most 0.40% for real or 0.50% for complex data. Otherwise it
     selects adaptive. The selected rule is fixed for the remainder of the scan.
@@ -5105,6 +6064,16 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
     5 through 7 and correct validation power near the estimated 40 dB noise level.
     The adaptive base defaults to .0075 for real data and .003 for complex data.
     Pass adaptive_tolerance as a fraction to override it. The strict rule uses .001.
+    Choose joint_stopping="stagewise" for the shared schedule with a 0.1% pilot limit.
+    Choose "continuous_noise" to vary the spectral fit and corrected limit with measured noise.
+    Choose joint_stopping="stagewise_by_mode" for editable examples or "stagewise_optimized"
+    for limits fitted on 300 synthetic fields. Specify "low_frequency", "high_frequency" or
+    "defect" for a known signal. With signal_mode="auto", the optimized rule uses a separate
+    fit for Stage 2 screening and the selected mode. These limits apply to prediction checks
+    and cannot guarantee a 1% error on the full output grid.
+    Override individual entries with stage_tolerances={2: (.0005, None), 5: (.002, .008)}.
+    Each pair sets the ordinary and secondary limits as fractions. The secondary limit
+    covers confirmation, broad-spectrum local checks and noise-corrected smoothing.
     Set smoothing to "qr", "svd" or "direct_svd" to override JOINT_SMOOTHING for the noise branch.
     Set detail_analysis=True to compute image changes, or leave it unset to follow DETAIL_ANALYSIS.
     Override the mode per function with function_modes={1:1, 2:2, 3:0}.
@@ -5113,6 +6082,10 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
     """
     if not isinstance(raster_scan, bool):
         raise ValueError("Set RASTER_SCAN to True or False.")
+    signal_mode = _resolve_signal_mode(signal_mode)
+    adaptive_stage3_grid = _stage3_grid_enabled(adaptive_stage3_grid)
+    if raster_scan and signal_mode != "legacy":
+        raise ValueError("Signal modes require Joint Scan. Use signal_mode='legacy' for a full-grid scan.")
     preset = isinstance(shape,str) and shape=="k20"
     numbers = selected_options(option,functions)
     manual = None if preset else resolve_grid_shape(shape, min_points=2 if raster_scan else 3)
@@ -5158,7 +6131,8 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
                     fmax_mode=fmax_mode,fmax_budget=fmax_budget,
                     fmax_refit=fmax_refit,_compare_refit=compare_refit,budget_control=budget_control,
                     compute_k10=compute_k10, detail_analysis=detail_analysis, smoothing=smoothing,
-                    joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance)
+                    joint_stopping=joint_stopping, adaptive_tolerance=adaptive_tolerance, stage_tolerances=stage_tolerances, signal_mode=signal_mode,
+                    adaptive_stage3_grid=adaptive_stage3_grid)
                 for c,policies in part.items():
                     for p,models in policies.items():
                         target = group.setdefault(c,{}).setdefault(p,{})
@@ -5232,7 +6206,8 @@ def run_configured(**overrides):
         budget_control=BUDGET_CONTROL,settings=antenna_settings(),custom_function=CUSTOM_FUNCTION,device_function=DEVICE_FUNCTION,
         compute_k10=PREDICT_K10,verbose=VERBOSE,csv_path=CSV_PATH,stage_csv_path=STAGE_CSV_PATH,
         data_dir=DATA_DIR,detail_analysis=DETAIL_ANALYSIS,smoothing=JOINT_SMOOTHING,
-        joint_stopping=JOINT_STOPPING,adaptive_tolerance=ADAPTIVE_TOLERANCE)
+        adaptive_stage3_grid=ADAPTIVE_STAGE3_GRID,
+        signal_mode=SIGNAL_MODE, joint_stopping=JOINT_STOPPING,adaptive_tolerance=ADAPTIVE_TOLERANCE)
     configuration.update(overrides)
     if configuration["custom_function"] is example_function and configuration["value_type"] != VALUE_TYPE:
         configuration["custom_function"] = None
@@ -5283,7 +6258,8 @@ def benchmark_summary(rows):
 
 def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, regression_scaling=None,
                          detail_analysis=None, smoothing=None, budget_control=None,
-                         joint_stopping=None, adaptive_tolerance=None):
+                         joint_stopping=None, adaptive_tolerance=None, stage_tolerances=None, signal_mode=None,
+                         adaptive_stage3_grid=None):
     """Repeat the accelerated scan with both regressors, omitting unused raw ensemble maps."""
     _check_benchmark_id(n)
     grid = input_grid(n, mode, x_range=x_range, y_range=y_range, f_prior=f_prior,
@@ -5296,7 +6272,8 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
         scan = _joint_sample(grid,mode,acquire,model,4,RBF_MEMBERS,.99,
                              0,"all",None,None,2048,detail_analysis=detail_analysis,smoothing=smoothing,
                              budget_control=budget_control, joint_stopping=joint_stopping,
-                             adaptive_tolerance=adaptive_tolerance)
+                             adaptive_tolerance=adaptive_tolerance, stage_tolerances=stage_tolerances, signal_mode=signal_mode,
+                             adaptive_stage3_grid=adaptive_stage3_grid)
         count = scan["n_measured"]
         if count!=scan["mask"].sum() or count!=len(np.unique(scan["coords"],axis=0)):
             raise RuntimeError("Measurement count mismatch")
@@ -5316,7 +6293,10 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
         key = dict(option=n, model=MODEL_NAMES[model], value_type=mode,regression_scaling=grid.regression_scaling,
                    x0=grid.x[0],x1=grid.x[-1],y0=grid.y[0],y1=grid.y[-1],dx=grid.dx,dy=grid.dy,
                    early_local=scan["early_local"], adaptive_order=scan["adaptive_order"],
+                   adaptive_stage3_grid=scan["adaptive_stage3_grid"],
                    cubic_backend=scan["cubic_backend"], joint_reuse=scan["joint_reuse"], smoothing=scan["smoothing"],
+                   requested_signal_mode=scan["requested_signal_mode"], signal_mode=scan["signal_mode"],
+                   signal_screen_n=scan["signal_screen_n"],
                    requested_joint_stopping=scan["requested_joint_stopping"], low_noise_threshold=scan["low_noise_threshold"],
                    joint_stopping=scan["joint_stopping"], adaptive_tolerance=scan["adaptive_tolerance"])
         row = dict(**key,ny=grid.ny,nx=grid.nx,k10_ny=target.ny,k10_nx=target.nx,
@@ -5341,6 +6321,9 @@ def joint_benchmark_pair(n, mode, *, x_range=None, y_range=None, f_prior=None, r
                                f_max=h["stage_fmax"],change=h["frequency_change"],check=h["check_nrmse"],
                                nrmse=_relative_error(h["mu_map"],truth),
                                **_stage_change_fields(h)))
+            if "stage_test" in h:
+                stages[-1].update(stage_test=h["stage_test"], tolerance_pass=h["tolerance_pass"],
+                                  confirmation_tolerance=h["confirmation_tolerance"], corrected_check=h["corrected_check"])
         print(n,mode,model,count,row["nrmse_final"],row["strict_pass"],row["stop"],flush=True)
         del scan
     return result,stages
@@ -5357,7 +6340,8 @@ def _smoothing_map_times(scan, shape, orders):
     for order in orders:
         for method in order:
             start = perf_counter()
-            surface, _ = _smooth_surface(axes, values, smoothing=method, cubic_backend=backend)
+            info = {} if scan["joint_stopping"] == "continuous_noise" else None
+            surface, _ = _smooth_surface(axes, values, smoothing=method, cubic_backend=backend, noise_info=info)
             field = surface(shape)
             times[method].append(1000 * (perf_counter() - start))
             del surface, field
@@ -5366,10 +6350,12 @@ def _smoothing_map_times(scan, shape, orders):
 
 def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None, y_range=None, f_prior=None,
                     regression_scaling=None, smoothing=None, budget_control=None,
-                    joint_stopping=None, adaptive_tolerance=None):
-    """Simulate 40 dB readings. Use smoothing="all" to compare methods on identical noisy fields.
+                    joint_stopping=None, adaptive_tolerance=None, stage_tolerances=None, signal_mode=None,
+                    adaptive_stage3_grid=None, snr_db=40., scan_order=0):
+    """Simulate complex Gaussian noise at the requested SNR (40 dB by default).
 
-    The controller sees only the requested samples. The common k=10 reference is for scoring.
+    Use smoothing="all" to compare backends on identical noisy fields. The controller
+    receives only requested samples. The clean k=5 and k=10 references are for scoring.
     Processing time includes the joint controller and output map, excluding reader calls and scoring.
     The comparison also times the fit and one output map separately on the same smoothing grid.
     """
@@ -5378,6 +6364,13 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
         raise ValueError("The noise suite covers electric fields 6 through 12.")
     if not _integer(trials) or trials < 1:
         raise ValueError("Set trials to a positive integer.")
+    if (isinstance(snr_db, (bool, np.bool_)) or not isinstance(snr_db, (float, int, np.number))
+            or not np.isrealobj(snr_db) or not np.isfinite(snr_db)):
+        raise ValueError("snr_db must be a finite real number.")
+    with np.errstate(over="ignore", under="ignore"):
+        noise_fraction = float(np.power(10., -float(snr_db)/20))
+    if not (0 < noise_fraction < np.inf):
+        raise ValueError("snr_db gives a noise scale outside the representable range.")
     methods = SMOOTHING_METHODS if smoothing == "all" else (_resolve_smoothing(smoothing),)
     orders = tuple(permutations(methods))
     grid = input_grid(number, "complex", x_range=x_range, y_range=y_range, f_prior=f_prior,
@@ -5390,11 +6383,15 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
     shape = target["ny"],target["nx"]
     output = grid.output_grid(shape)
     truth = read(*np.meshgrid(output.x,output.y))
+    target5 = uniform_grid_stats(reference_f,0,*grid.lengths,k=5)
+    shape5 = target5["ny"], target5["nx"]
+    output5 = grid.output_grid(shape5)
+    truth5 = read(*np.meshgrid(output5.x,output5.y))
     rows = []
     for trial in range(1,trials+1):
         seed = seed_base+10*number+trial
         rng = np.random.default_rng(seed)
-        obs = clean+.01*scale/np.sqrt(2)*(rng.standard_normal(grid.shape)+1j*rng.standard_normal(grid.shape))
+        obs = clean+noise_fraction*scale/np.sqrt(2)*(rng.standard_normal(grid.shape)+1j*rng.standard_normal(grid.shape))
 
         def acquire(stage,rc):
             return obs[tuple(rc.T)]
@@ -5404,10 +6401,11 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
         runs = {}
         for method in order:
             start = perf_counter()
-            scan = _joint_sample(grid,"complex",acquire,model,4,RBF_MEMBERS,.99,0,"all",None,None,2048,
+            scan = _joint_sample(grid,"complex",acquire,model,4,RBF_MEMBERS,.99,scan_order,"all",None,None,2048,
                                  smoothing=method, detail_analysis=False if len(methods)>1 else None,
                                  budget_control=budget_control, joint_stopping=joint_stopping,
-                                 adaptive_tolerance=adaptive_tolerance)
+                                 adaptive_tolerance=adaptive_tolerance, stage_tolerances=stage_tolerances, signal_mode=signal_mode,
+                                 adaptive_stage3_grid=adaptive_stage3_grid)
             pred = scan["joint_surface"](shape)
             processing_ms = 1000*(perf_counter()-start-scan["timing"]["acquisition"])
             valid = (abs(pred)>0)&(abs(truth)>0)
@@ -5415,10 +6413,20 @@ def noise_benchmark(number, trials=5, seed_base=202600, model=2, *, x_range=None
             avoidance = 100*(1-count/target["total"])
             estimated = 100*scan["avoidance_ratio"]
             error = 100*_relative_error(pred,truth)
+            avoidance5 = 100*(1-count/target5["total"])
+            error5 = 100*_relative_error(scan["joint_surface"](shape5),truth5)
             last = scan["history"][-1]
             row = dict(ID=number,model=model,trial=trial,M=count,N=target["total"],A=avoidance,
+                       snr_db=float(snr_db),N5=target5["total"],A5=avoidance5,E5=error5,
+                       N10=target["total"],A10=avoidance,E10=error,
+                       joint5=bool(avoidance5>=50 and error5<=1),joint10=bool(avoidance>=50 and error<=1),
+                       smoothing_weight=scan["smoothing_weight"],smoothing_noise_ratio=scan["smoothing_noise_ratio"],
+                       pooled_checks=last.get("pooled_checks"),
                        budget_control=scan["controlled"],budget_limit=scan["budget"],
+                       adaptive_stage3_grid=scan["adaptive_stage3_grid"],
                        smoothing_requested=method,smoothing=scan["smoothing"],processing_ms=processing_ms,
+                       requested_signal_mode=scan["requested_signal_mode"],signal_mode=scan["signal_mode"],
+                       signal_screen_n=scan["signal_screen_n"],
                        requested_joint_stopping=scan["requested_joint_stopping"],low_noise_threshold=scan["low_noise_threshold"],
                        joint_stopping=scan["joint_stopping"],adaptive_tolerance=scan["adaptive_tolerance"],
                        validation_n=scan["validation_n"],calibration_n=scan["calibration_n"],
@@ -6206,9 +7214,21 @@ def main():
     parser.add_argument("--route-stage",type=int,choices=range(1,8),default=ROUTE_STAGE)
     parser.add_argument("--compare-smoothing", action="store_true",
                         help="Run only the 40 dB smoothing comparison on simulated complex cases 6-12")
+    parser.add_argument("--signal-mode", choices=SIGNAL_MODES, default=SIGNAL_MODE,
+                        help="Keep legacy routing, review classifications with auto, freeze the Stage 2 "
+                             "choice with auto_once, or force a signal mode for Joint Scan.")
+    parser.add_argument("--adaptive-stage3-grid", action=argparse.BooleanOptionalAction,
+                        default=ADAPTIVE_STAGE3_GRID, help="Reassess frequency stability and bandwidth before each global grid from Stage 3")
     parser.add_argument("--joint-stopping", choices=JOINT_STOPPING_RULES, default=JOINT_STOPPING,
-                        help="Joint Scan stopping rule. The default low_noise_only selects regional checks "
-                             "at or below 0.40%% estimated noise for real data or 0.50%% for complex data.")
+                        help="The default low_noise_only selects regional checks at or below 0.40%% estimated noise "
+                             "for real data or 0.50%% for complex data. Use stagewise for shared limits, "
+                             "continuous_noise for noise-dependent spectral smoothing and stopping, "
+                             "stagewise_by_mode for examples or stagewise_optimized for fitted limits. "
+                             "The two mode-specific rules require --signal-mode auto, auto_once, low_frequency, "
+                             "high_frequency or defect. Automatic and manual fits are separate.")
+    parser.add_argument("--stage-tolerance", action="append", metavar="STAGE=LIMIT[,SECONDARY]",
+                        help="Override a stagewise row in fractions. Repeat for multiple stages, "
+                             "e.g. --stage-tolerance 2=.001 --stage-tolerance 5=.003,.01.")
     parser.add_argument("--adaptive-tolerance", type=float, default=ADAPTIVE_TOLERANCE,
                         help="Override the adaptive base as a fraction. Defaults to 0.0075 for real data and 0.003 for complex data.")
     parser.add_argument("--joint-smoothing", choices=SMOOTHING_METHODS, default=JOINT_SMOOTHING,
@@ -6240,6 +7260,24 @@ def main():
     parser.add_argument("--budget-control",action=argparse.BooleanOptionalAction,default=BUDGET_CONTROL,
                         help="Limit cumulative readings (default on). --no-budget-control keeps Joint Scan active.")
     args=parser.parse_args()
+    stage_tolerances = None
+    if args.stage_tolerance:
+        stage_tolerances = {}
+        try:
+            for spec in args.stage_tolerance:
+                number, values = spec.split("=")
+                stage = int(number)
+                if stage in stage_tolerances:
+                    parser.error(f"Duplicate tolerance for stage {stage}.")
+                limits = tuple(map(float, values.split(",")))
+                stage_tolerances[stage] = limits + (None,) if stage == 2 else limits
+        except ValueError as exc:
+            parser.error(f"Invalid --stage-tolerance. {exc}")
+    if stage_tolerances is not None or args.joint_stopping in MODE_STAGEWISE_RULES:
+        try:
+            _prepare_stage_schedules(args.joint_stopping, stage_tolerances, args.signal_mode)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.raster and args.compare_smoothing:
         parser.error("--compare-smoothing requires adaptive scanning. Disable --full-grid or --raster to run it.")
     args.output.mkdir(parents=True,exist_ok=True)
@@ -6248,7 +7286,8 @@ def main():
         rows = compare_smoothing(models=models, x_range=args.x_range, y_range=args.y_range,
                                  f_prior=args.f_prior, regression_scaling=args.regression_scaling,
                                  budget_control=args.budget_control, joint_stopping=args.joint_stopping,
-                                 adaptive_tolerance=args.adaptive_tolerance)
+                                 adaptive_tolerance=args.adaptive_tolerance, stage_tolerances=stage_tolerances,
+                                 signal_mode=args.signal_mode, adaptive_stage3_grid=args.adaptive_stage3_grid)
         path = args.output/"smoothing_40db.csv"
         save_comparison(rows, path)
         print("Comparison saved to", path.resolve())
@@ -6274,6 +7313,8 @@ def main():
     report=run_configured(raster_scan=args.raster,x_range=args.x_range,y_range=args.y_range,f_prior=args.f_prior,
            regression_scaling=args.regression_scaling,smoothing=args.joint_smoothing,
            joint_stopping=args.joint_stopping,adaptive_tolerance=args.adaptive_tolerance,
+           stage_tolerances=stage_tolerances, signal_mode=args.signal_mode,
+           adaptive_stage3_grid=args.adaptive_stage3_grid,
            detail_analysis=args.detail_analysis,
            budget_control=args.budget_control,fmax_refit=args.fmax_refit,compare_refit=args.compare_refit,
            refit_csv_path=(REFIT_CSV_PATH or args.output/"refit_comparison.csv") if args.compare_refit else None,
@@ -6312,6 +7353,20 @@ def main():
         print("Regression scaling", item["regression_scaling"], "| x", item["x_range"], "| y", item["y_range"])
         if item.get("smoothing") is not None:
             print("Smoothing", item["smoothing"])
+        if item.get("signal_mode") not in (None, "legacy"):
+            print(f"Signal mode {item['requested_signal_mode']} -> {item['signal_mode']} | "
+                  f"Extra classification readings {item['signal_screen_n']}")
+        if item.get("requested_signal_mode") == "auto":
+            print(f"Initial mode {item['initial_signal_mode']} | Extra review readings {item['signal_review_n']}")
+            for stage, event in item["signal_reviews"].items():
+                print(f"  Stage {stage} | {event}")
+        if item.get("joint_stopping") in STAGEWISE_RULES:
+            limits = [f"S{h['stage']} {h['stage_test']} {h['prediction_tolerance']:.3%}"
+                      for h in item["history"] if h["stage_test"]]
+            print("Stagewise NRMSE limits", " | ".join(limits))
+            if item.get("smoothing_weight") is not None:
+                print(f"Fitted noise ratio {item['smoothing_noise_ratio']:.3%} | "
+                      f"Component weight {item['smoothing_weight']:.3f}")
         columns = stage_change_columns(item["mode"]) if args.detail_analysis else ()
         print("Step     Measured        f_max" + "".join(f"{label:>19}" for _, label in columns)
               + ("       NRMSE" if known else ""))

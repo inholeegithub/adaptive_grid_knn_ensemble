@@ -1,0 +1,38 @@
+{
+  "python": "3.12.7",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1",
+  "architecture": "arm64",
+  "system": "macOS-15.5-arm64-arm-64bit",
+  "workers": 4,
+  "threads_per_worker": 1,
+  "program_sha256": "2e7220b9fc1c7ef680d9143eb2f409bfcbf616627543c39d55347c8e21c2845f",
+  "stage_limits": {
+    "2": [
+      0.001,
+      null
+    ],
+    "3": [
+      0.003,
+      0.01
+    ],
+    "4": [
+      0.003,
+      0.01
+    ],
+    "5": [
+      0.003,
+      0.01
+    ],
+    "6": [
+      0.003,
+      0.01
+    ],
+    "7": [
+      0.003,
+      0.01
+    ]
+  },
+  "target": 0.01,
+  "frequency_limit": 0.02
+}

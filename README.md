@@ -7,7 +7,7 @@ Estimate a real or complex field from a subset of points on a two-dimensional gr
 
 Both entry points can run the built-in examples without an instrument.
 
-[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Budget control](#budget-control-over-48-scans) · [QR repeatability](#qr-repeatability-over-48-scans) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
+[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Noise-dependent smoothing](#noise-dependent-smoothing-and-stopping) · [Stage 3 grid](#adaptive-stage-3-grid) · [Signal review](#automatic-signal-review) · [Optimized tolerances](#optimized-stage-tolerances) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Budget control](#budget-control-over-48-scans) · [QR repeatability](#qr-repeatability-over-48-scans) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
 
 ## Quick start
 
@@ -38,6 +38,8 @@ Open `scan_7stage_retrain.ipynb`, edit the **first code cell**, then choose **Ru
 | Signal | Complex | Complex |
 | Cumulative measurement cap (`BUDGET_CONTROL`) | `True` | `True` |
 | Joint Scan stopping rule (`JOINT_STOPPING`) | `"low_noise_only"` | `"low_noise_only"` |
+| Check the next grid at each stage from Stage 3 (`ADAPTIVE_STAGE3_GRID`) | `False` | `False` |
+| Signal routing (`SIGNAL_MODE`) | `"legacy"` | `"legacy"` |
 | Estimated noise cutoff (real / complex) | 0.40% / 0.50% | 0.40% / 0.50% |
 | Image changes (`DETAIL_ANALYSIS`) | `False` | `False` |
 
@@ -153,13 +155,17 @@ Use `FUNCTION_MODES = {2: 1, 10: 2}` to validate function 2 and run function 10 
 
 ### Choose the Joint Scan stopping rule
 
-In both the notebook and the Python script, `JOINT_STOPPING` selects how Joint Scan declares convergence. All five settings use up to seven stages. At an eligible stage, the estimated maximum spatial frequency must change by at most 2% from the previous stage and the prediction error must pass the applicable test. Reaching a budget or stage limit is recorded separately from convergence. The full-grid mode and the earlier controller do not use these rules.
+In both the notebook and the Python script, `JOINT_STOPPING` selects how Joint Scan declares convergence. Joint Scan uses up to seven stages. At an eligible stage, the estimated maximum spatial frequency must change by at most 2% from the previous stage and the prediction error must pass the applicable test. Reaching a budget or stage limit is recorded separately from convergence. The full-grid mode and the earlier controller do not use these rules.
 
 | Value | Prediction test | Independent final check |
 |---|---|---|
 | `"low_noise_only"` (default) | Choose once using the Stage 2 noise estimate | Follow the selected adaptive rule until termination |
-| `"baseline"` (paper settings) | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
+| `"baseline"` (original settings) | 0.3% for ordinary checks, 1% for confirmation, broad-spectrum local checks and noise-corrected checks | No extra batch |
 | `"strict"` | 0.1% for both internal tolerances | No extra batch |
+| `"stagewise"` | One shared schedule in `STAGE_TOLERANCES` | No extra batch |
+| [`"continuous_noise"`](#noise-dependent-smoothing-and-stopping) | Use the shared schedule and adjust spectral smoothing and the corrected error limit from measured noise | 192 extra readings if the first 192 checks are inconclusive |
+| `"stagewise_by_mode"` | Editable examples for three signal modes in `STAGE_TOLERANCES_BY_MODE` | No extra batch |
+| [`"stagewise_optimized"`](#optimized-stage-tolerances) | Fitted limits for manual or automatic mode selection | No extra batch |
 | `"adaptive"` | Estimate noise at stage 2 and adjust the raw prediction tolerance | 24–168 new locations after the preliminary tests pass |
 | `"adaptive_spatial"` | Use the adaptive screen with regional checks and variance correction near 40 dB | 256 fresh locations at eligible stages 5–7 and in the moderate noise band |
 
@@ -172,7 +178,7 @@ ADAPTIVE_TOLERANCE_BY_TYPE = {"real": .0075, "complex": .003}
 ADAPTIVE_TOLERANCE = None
 ```
 
-The noise cutoffs select a validation method. The separate prediction allowances remain 0.75% for real data and 0.30% for complex data. To override the selector, set `JOINT_STOPPING` in the notebook, pass `joint_stopping` to `run_configured`, or use the CLI flag `--joint-stopping`. The original paper settings remain available with `--joint-stopping baseline`.
+The noise cutoffs select a validation method. The separate prediction allowances remain 0.75% for real data and 0.30% for complex data. To override the selector, set `JOINT_STOPPING` in the notebook, pass `joint_stopping` to `run_configured`, or use the CLI flag `--joint-stopping`. The original stopping rule remains available with `--joint-stopping baseline`. The filtered reference in the [noise comparison](#noise-dependent-smoothing-and-stopping) uses `--joint-stopping stagewise`.
 
 **Baseline** uses fixed thresholds for both data types. It compares predictions with new readings at the current stage’s check points. Some branches take a confirmation batch. No further independent validation batch is required to declare convergence.
 
@@ -276,6 +282,178 @@ The following panels compare the explicit `baseline` and `adaptive` rules on the
 ![Holdout data with baseline and type-specific adaptive stopping for real and complex scans](results_adaptive_by_type/avoidance_vs_nrmse_holdout.png)
 
 At $k=10$, the fraction meeting both criteria rose from 47.73% to 51.27%, while the mean number of measurements increased by 11.83%. The adaptive controller declared convergence in 23.06% of scans. The [full range](results_adaptive_by_type/avoidance_vs_nrmse_holdout_full.png) includes negative avoidance and large reconstruction errors. See the [two-cohort comparison and reproduction commands](results_adaptive_by_type/README.md) and the [earlier tolerance sweep code](results_adaptive_stopping/run.py).
+
+### Noise-dependent smoothing and stopping
+
+Set `JOINT_STOPPING = "continuous_noise"` in the notebook or script, or pass `--joint-stopping continuous_noise`. The default remains `"low_noise_only"`. The controller uses only requested measurements. It estimates noise without knowing the simulated SNR or the clean field.
+
+**Selecting spectral smoothing.** The existing `stagewise` filter requires both central profile residuals to be between 0.5% and 2% of the pilot RMS. With `continuous_noise`, each residual must exceed the Stage 2 threshold (0.1% of pilot RMS by default), and the larger must be at most three times the smaller. Each axis of the fitting grid must have at least as many sites as its central profile. Signal mode and budget checks still apply. Other scan paths use the shared stage limits.
+
+**Adjusting the fit and tolerance.** The controller estimates noise RMS from the Fourier projection residual, accounting for the number of fitted coefficients. Let $r$ be that estimate divided by the RMS of the measured fitting grid. The weight $w$ and noise-corrected prediction NRMSE limit $\tau$ are
+
+$$
+w=\frac{r^2}{r^2+0.01^2},\qquad
+\tau=\sqrt{(1-w)\min(b,c)^2+w c^2}.
+$$
+
+The default ordinary and secondary limits are $b=0.003$ and $c=0.01$. The fit combines singular-value shrinkage of the whole Fourier block (weight $1-w$) with separate shrinkage of four spatial components (weight $w$). Each axis contributes an even component and its orthogonal complement, so the fit can represent asymmetric features. At 1% estimated noise the two fits have equal weight and the corrected error limit is 0.738%.
+
+**Checking convergence.** Stages 3 and 4 each measure 96 fresh sites. If the mean corrected power margin is within one empirical standard error of zero, Stage 5 requests another 192 sites and retests all 384 with the same fit and noise estimate. Every site counts toward the measurement total. Confirmation requires a complete check, corrected error at or below $\tau$ and a change of at most 2% in the estimated maximum spatial frequency.
+
+#### Validation on 525 scan pairs
+
+The experiment paired the paper's filtered `stagewise` configuration with `continuous_noise` on complex cases 6–12 using Multi-RBF, QR, concentric visits and grid adjustment. Each case used five Gaussian noise realizations in each of three seed groups at 30, 35, 40, 45 and 50 dB. Both methods saw the same noisy field within a pair. The groups vary the noise on the same seven fields.
+
+**Total readings fell by 40.19%.** The table pools all 1,050 scans. A joint pass requires at least 50% avoidance and at most 1% output NRMSE on the same grid, whether or not the controller confirmed convergence. A false convergence decision means the scan was confirmed but exceeded 1% NRMSE on either evaluation grid.
+
+| Metric | Existing filter (`stagewise`) | `continuous_noise` |
+|---|---:|---:|
+| Total readings | 1,203,010 | 719,505 |
+| Median avoidance at $k=5$ / $k=10$ | 49.33% / 87.09% | 58.42% / 89.33% |
+| Median output NRMSE at $k=5$ / $k=10$ | 0.5097% / 0.5090% | 0.3013% / 0.3012% |
+| Confirmed convergence | 307/525 (58.48%) | 459/525 (87.43%) |
+| False convergence decisions | 0 | 0 |
+| Joint passes at $k=5$ | 238/525 (45.33%) | 360/525 (68.57%) |
+| Joint passes at $k=10$ | 334/525 (63.62%) | 510/525 (97.14%) |
+
+At 30 dB the joint pass count at $k=10$ rose from 0/105 to 90/105. The new controller confirmed convergence in 54 of those 105 scans. Case 12 exceeded 1% error in all 15 trials at 30 dB. In cases 8 and 9, the new method saved less than 50% at $k=5$ at every SNR. At 40 dB the median NRMSE at $k=10$ fell from 0.3658% to 0.2962%, while three extra validation batches increased the total by 576 readings. The comparison measures the combined effect of filter selection, smoothing, tolerance adjustment and extra checks.
+
+An independent rerun with the same seeds reproduced all reading counts, avoidance values, stop decisions and joint pass counts. The largest absolute change in either output NRMSE was $3.10\times10^{-11}$ percentage points.
+
+The [comparison plot](results_continuous_noise/noise_comparison.png) shows the primary seed group (35 pairs per SNR). See the [method and reproduction instructions](results_continuous_noise/README.md), [all seed groups by SNR](results_continuous_noise/summary.csv), [per-case results](results_continuous_noise/by_case.csv) and [individual scans](results_continuous_noise/trials.csv). To repeat the full comparison and plot the primary group, run the following commands from the repository root.
+
+```bash
+python -m unittest results_continuous_noise.test_continuous_noise
+python results_continuous_noise/compare.py --workers 4 --output noise_run
+python results_continuous_noise/plot.py --output noise_run
+```
+
+### Adaptive Stage 3 grid
+
+Set `ADAPTIVE_STAGE3_GRID = True` in the first notebook cell or pass `adaptive_stage3_grid=True` to `run_configured`. The script accepts `--adaptive-stage3-grid` and `--no-adaptive-stage3-grid`. The default is off. To reproduce the paper's stopping schedule with the new grid, run
+
+```bash
+python scan_7stage_retrain.py --option 8 --value-type real --model 0 --scan-order rings --joint-stopping stagewise --signal-mode legacy --adaptive-stage3-grid --no-compare-refit --no-plots
+```
+
+Starting after Stage 2, the controller checks the **immediately preceding stage** each time it plans a new row/column or low-frequency tensor grid. Both conditions must hold for a reduction on an axis.
+
+1. The relative change in the maximum spatial frequency is at most `FMAX_REL_TOL` (2%).
+2. The larger of the field estimate and the central-profile bandwidth on that axis is at most `1 / NEXT_GRID_OVERSAMPLING` of the planned Nyquist frequency. The default factor is 2.0, giving a 50% cutoff. The calculation uses the physical axis length and the mean proposed spacing. This factor controls acquisition and leaves the output grids at their specified oversampling factors.
+
+The two checks authorize a coarser grid when the measured profiles and validation data support it. The controller retains the existing spline checks and margins for reconstruction accuracy. For nonnegative real data it can check the smoothness of the squared amplitude near a null. On later row/column grids it checks for localized residuals using all readings through the latest stage. The low-frequency tensor branch can keep existing rows and columns and bisect selected intervals. Local defect refinement, spectral smoothing, confirmation batches, full raster acquisition and stopping criteria keep their original rules.
+
+With the switch on, `stages.csv` includes the source stage, its frequency and relative change, both Nyquist ratios, the proposed and actual grid sizes, and the physical mean pitch. In complex Case 7 with Multi-KNN, `SIGNAL_MODE = "low_frequency"` and `JOINT_STOPPING = "low_noise_only"`, the 8.28% change at Stage 3 kept the 33 × 33 plan for Stage 4. Once the estimate stabilized, Stage 5 used 43 × 43 in place of 65 × 65.
+
+Across 48 built-in configurations with `SIGNAL_MODE = "legacy"`, the paper's `stagewise` stopping schedule required 79,029 measurements, down from 83,412 with the preceding adaptive grid and 85,840 with the option off. The program's `low_noise_only` setting required 98,239, down from 101,979 and 105,301 respectively. The median output errors increased, and all 48 configurations remained below 1% on both evaluation grids for each schedule. The 3,016 synthetic row/column replays retained their previous acquisition paths, including earlier reconstruction failures.
+
+The separate local experiments store the next-grid report, per-stage decisions, paired scans and reproduction script in `results_frequency_spacing/` and earlier grid experiments in `results_low_frequency_grid/`.
+
+### Automatic signal review
+
+The default remains `SIGNAL_MODE = "legacy"` with `JOINT_STOPPING = "low_noise_only"`. To check a provisional classification against later measurements, use these settings in the first notebook code cell or the script.
+
+```python
+SIGNAL_MODE = "auto"
+JOINT_STOPPING = "low_noise_only"
+```
+
+```bash
+python scan_7stage_retrain.py --signal-mode auto --joint-stopping low_noise_only --option 7 --value-type real --model 1 --scan-mode 2 --no-plots --no-compare-refit
+```
+
+The equivalent Python call is `scan.run_configured(signal_mode="auto", joint_stopping="low_noise_only", option=7, value_type="real", regression_model=1, scan_mode=2, compare_refit=False)`. Set `signal_mode="auto_once"` to reproduce the earlier Stage 2 decision. The three manual signal modes bypass automatic review.
+
+- **Stage 2.** Both automatic modes inspect central profiles and off-axis readings. A coherent background can trigger a 256-site screen. Before a low-frequency pilot exit, `auto` also requires 24–80 fresh spatial checks, including edge regions. If the budget cannot support them, the pilot cannot declare convergence. The regular frequency, prediction and adaptive validation tests still apply.
+- **Stage 3.** A staggered grid checks for missed features on low-frequency signals and high-frequency signals with small background scatter. The scan uses up to 1,024 fresh locations, bounded by the remaining measurement and check budgets. It reuses measured points when building the local grid.
+- **Subsequent checks.** New measurements can expose a localized residual and block an early stop. The scan then switches to local refinement if possible. An unresolved indication is logged as `unresolved defect`. A missed defect remains possible. The default noise-validation rule stays fixed after Stage 2.
+
+`initial_signal_mode` records the original classification and `signal_mode` the active strategy. Check `signal_review` in `stages.csv` and `signal_reviews` in the Python result for changes. `signal_review_n` counts dedicated checks separately from `signal_screen_n`. Both are included in the measurement total.
+
+**Paired evaluation.** The 600 synthetic functions supplied 9,600 scans per setting across real and complex signals, both ensembles and four noise levels. NRMSE is evaluated after acquisition. A pass requires at most 1% on both output grids. False stops are divided by declared convergences.
+
+| Routing with `low_noise_only` | Classification | Mean readings | Mean A₅ / A₁₀ (%) | Median NRMSE₅ / NRMSE₁₀ (%) | Pass | False stops |
+|---|---:|---:|---:|---:|---:|---:|
+| `legacy` | — | 5,287.3 | 58.43 / 89.38 | 0.9460 / 0.9488 | 53.84% | 6 / 2,588 |
+| `auto_once` | 82.51% | 7,173.9 | 52.80 / 87.97 | 0.9303 / 0.9318 | 56.76% | 93 / 3,034 |
+| `auto` | 98.61% | 5,741.1 | 56.72 / 88.96 | 0.9302 / 0.9323 | 57.46% | 11 / 2,857 |
+
+Review reduced mean readings by 19.97% relative to `auto_once`, but used 8.58% more than `legacy`. Of 551 defect scans initially classified as low frequency, 480 switched to local refinement. Median output errors changed very little. On the 12 built-in functions both automatic settings matched 44/48 reference labels and passed both error tests in all 48 scans. Review increased mean readings from 3,137.0 to 3,189.6. These results depend on the test distribution. The separate local study stores the report, interactive comparison and breakdown by type and model in `results_mode_review/`.
+
+### Optimized stage tolerances
+
+The default pair remains `JOINT_STOPPING = "low_noise_only"` and `SIGNAL_MODE = "legacy"`. To try the fitted limits, edit both settings in the first notebook code cell or in the script. Keep `RASTER_SCAN = False` and Joint Scan enabled. Run all notebook cells after changing the settings.
+
+```python
+JOINT_STOPPING = "stagewise_optimized"
+SIGNAL_MODE = "defect"
+```
+
+| `SIGNAL_MODE` | When to use it | Built-in example | Earliest eligible stage |
+|---|---|---|---|
+| `"low_frequency"` | Smooth fields with low spatial frequencies | Real Case 7 | 2 |
+| `"high_frequency"` | Rapid oscillations or mixed frequencies | Complex Case 9 | 3 |
+| `"defect"` | Local cracks, pinholes or peaks | Complex Case 5 | 4 for broad spectra, otherwise 5 with early checks enabled |
+| `"auto"` | Review the signal type as readings arrive | Any case | 2 after a separate low-frequency check |
+| `"auto_once"` | Reproduce the original single decision | Any case | Depends on the Stage 2 choice |
+
+Both mode-specific rules (`stagewise_by_mode` and `stagewise_optimized`) require one of these five values. Using `legacy` with either rule raises an error before the first measurement. Manual and automatic selection have separate schedules. Both automatic modes use the original automatic fit. With `auto`, a change of mode also selects the corresponding schedule. The case number never selects a schedule.
+
+Run the complex Case 5 example with Multi-RBF from the command line or Python.
+
+```bash
+python scan_7stage_retrain.py --option 5 --value-type complex --model 2 --scan-order rings \
+  --signal-mode defect --joint-stopping stagewise_optimized --no-compare-refit --no-plots
+```
+
+```python
+import scan_7stage_retrain as scan
+
+report = scan.run_configured(
+    option=5, value_type="complex", regression_model=2, scan_order="rings",
+    signal_mode="defect", joint_stopping="stagewise_optimized", compare_refit=False,
+)
+```
+
+#### Prediction NRMSE limits
+
+Each cell gives the **ordinary / secondary** limit in percent. Stage 1 initializes the scan. Stage 2 has only an ordinary limit, and a dash marks an ineligible stage. Secondary limits apply to confirmation, broad-spectrum local checks and noise-corrected smoothing. The 2% frequency stability test, stage eligibility, budget setting and seven-stage limit still apply. The two mode-specific schedules skip the adaptive noise calibration and independent final validation batch.
+
+| Selection | Signal | Stage 2 | Stage 3 | Stage 4 | Stage 5 | Stage 6 | Stage 7 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Manual | Low frequency | 0.90 | 0.60 / 0.60 | 0.40 / 0.70 | 0.50 / 0.80 | 0.60 / 0.90 | 0.75 / 1.00 |
+| Manual | High frequency | — | 0.10 / 0.90 | 1.00 / 1.00 | 1.00 / 1.00 | 0.25 / 0.60 | 0.30 / 0.75 |
+| Automatic | Low frequency | 0.25 | 0.01 / 0.01 | 0.50 / 0.50 | 0.01 / 0.01 | 0.60 / 0.60 | 0.75 / 1.00 |
+| Automatic | High frequency | — | 0.10 / 1.00 | 0.05 / 0.05 | 0.01 / 1.00 | 0.01 / 0.01 | 0.30 / 0.75 |
+| Either | Defect | — | — | 0.10 / 0.15 | 0.40 / 0.40 | 1.00 / 1.00 | 0.30 / 0.50 |
+
+The script and notebook each store the schedules as fractions in `OPTIMIZED_STAGE_TOLERANCES_BY_MODE` and `OPTIMIZED_AUTO_STAGE_TOLERANCES_BY_MODE`. No result files are required. To override Stage 5 for one run, pass `stage_tolerances={5: (.003, .008)}` or `--stage-tolerance 5=.003,.008` for 0.30% / 0.80%. The notebook previews the table with `show_stage_tolerances()`. Check `stage_test`, `prediction_tolerance` and `tolerance_pass` in the stage history to see which test ran.
+
+#### Validation of the original fitted limits
+
+The automatic rows in this earlier study correspond to `SIGNAL_MODE = "auto_once"`. The [review study](#automatic-signal-review) also evaluates the fitted schedule with `"auto"`. A scan passes if its output NRMSE is at most 1% on **both** the $k=5$ and $k=10$ grids. The controller saw only requested readings. The reference was evaluated after the scan. The search used 300 synthetic fields (F001–F300) and 15 candidate limits from 0.01% to 1.00%. It maximized the number of passing scans, then minimized total readings across all scans, including failures. Both data types and models share each schedule.
+
+The fitted schedules are recorded as `matched_train` and `auto_train` in `results_stage_tolerance_search/schedules.csv`. Another 300 fields (H001–H300) were held out of this fit. Each field had real and complex variants, Multi-KNN and Multi-RBF, and four noise conditions (no added noise, 50, 40 and 30 dB). Each row summarizes 4,800 scans. Stage, readings and avoidance are means. Output errors are medians in percent. A false stop is a declared convergence that fails the output criterion on either grid.
+
+| Selection and rule | Stage | Readings | A₅ (%) | A₁₀ (%) | E₅ / E₁₀ (%) | Pass on both | False stops / declared convergences |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Default | 5.80 | 5,384.8 | 57.52 | 89.15 | 0.94661 / 0.95253 | 2,580 (53.75%) | 2 / 1,283 |
+| Manual examples | 6.33 | 5,445.5 | 61.35 | 90.15 | 0.91541 / 0.91645 | 2,874 (59.88%) | 25 / 1,226 |
+| Manual optimized | 6.05 | 5,083.6 | 63.08 | 90.58 | 0.91660 / 0.91671 | 2,869 (59.77%) | 97 / 1,991 |
+| Automatic examples | 6.05 | 7,301.5 | 54.74 | 88.47 | 0.92544 / 0.92844 | 2,726 (56.79%) | 194 / 1,447 |
+| Automatic optimized | 5.93 | 7,377.1 | 52.37 | 87.86 | 0.92341 / 0.92817 | 2,722 (56.71%) | 215 / 1,893 |
+
+Manual selection used known signal classes. The fitted manual schedule reduced readings by **5.59%** relative to the default and by **6.64%** relative to the manual examples, with five fewer passes than the examples. The fitted automatic schedule used **37.00% more** readings than the default. Both fitted settings increased false stops. At 30 dB each setting had 0 passes in 1,200 scans.
+
+The table below groups the same scans by the known signal class, including cases where automatic classification chose another mode. Each entry gives **mean readings / pass rate**. The overall saving with manual selection depends on the mix of fields. High-frequency scans required more readings for a higher pass rate.
+
+| Reference class | Fields | Default | Manual optimized | Automatic optimized |
+|---|---:|---:|---:|---:|
+| Low frequency | 10 | 4,053.7 / 75.00% | 2,794.6 / 75.00% | 3,724.8 / 75.00% |
+| High or mixed frequency | 20 | 5,208.0 / 62.50% | 15,080.9 / 68.75% | 19,949.0 / 68.75% |
+| Localized defects | 270 | 5,447.2 / 52.31% | 4,427.9 / 58.54% | 6,581.2 / 55.14% |
+
+On the 12 built-in functions without added noise, the default and both fitted settings each passed **48/48** combinations (two data types and two models). Total readings were 105,301 for the default, 107,308 for manual selection and 174,359 for automatic selection. Manual selection assigned Cases 1, 2 and 5 to defect mode, real Cases 7, 8 and 10 to low frequency, and the rest to high frequency. A passing prediction check cannot guarantee 1% output NRMSE on an unknown field.
 
 ### Control the number of measurements
 
