@@ -1,0 +1,2 @@
+﻿policy,n,total_old,total_new,saved_pct,fewer,more,same,false_old_only,false_new_only,J5_new_only,J5_old_only,max_abs_delta_E5,J10_new_only,J10_old_only,max_abs_delta_E10
+continuous_noise,1050,1431768,1431768,0,0,0,1050,0,0,0,0,4.608891046586905e-11,0,0,6.304112787347549e-11

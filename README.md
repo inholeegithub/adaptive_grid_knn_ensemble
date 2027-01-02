@@ -7,7 +7,7 @@ Estimate a real or complex field from a subset of points on a two-dimensional gr
 
 Both entry points can run the built-in examples without an instrument.
 
-[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Noise-dependent smoothing](#noise-dependent-smoothing-and-stopping) · [Stage 3 grid](#adaptive-stage-3-grid) · [Signal review](#automatic-signal-review) · [Optimized tolerances](#optimized-stage-tolerances) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Budget control](#budget-control-over-48-scans) · [QR repeatability](#qr-repeatability-over-48-scans) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
+[Quick start](#quick-start) · [Scan settings](#choose-a-scan) · [Noise-dependent smoothing](#noise-dependent-smoothing-and-stopping) · [Grid and spline stability](#smoothing-grid-and-spline-stability) · [Stage 3 grid](#adaptive-stage-3-grid) · [Signal review](#automatic-signal-review) · [Optimized tolerances](#optimized-stage-tolerances) · [Function IDs](#function-ids) · [Benchmarks](#reproduce-the-paper-benchmarks) · [Budget control](#budget-control-over-48-scans) · [QR repeatability](#qr-repeatability-over-48-scans) · [Frequency and refitting](#frequency-estimation-and-refitting) · [Results](#read-the-results) · [Stage changes](#optional-image-changes-between-stages) · [Python API](#use-the-python-api) · [Device setup](#connect-a-measurement-device)
 
 ## Quick start
 
@@ -287,7 +287,7 @@ At $k=10$, the fraction meeting both criteria rose from 47.73% to 51.27%, while 
 
 Set `JOINT_STOPPING = "continuous_noise"` in the notebook or script, or pass `--joint-stopping continuous_noise`. The default remains `"low_noise_only"`. The controller uses only requested measurements. It estimates noise without knowing the simulated SNR or the clean field.
 
-**Selecting spectral smoothing.** The existing `stagewise` filter requires both central profile residuals to be between 0.5% and 2% of the pilot RMS. With `continuous_noise`, each residual must exceed the Stage 2 threshold (0.1% of pilot RMS by default), and the larger must be at most three times the smaller. Each axis of the fitting grid must have at least as many sites as its central profile. Signal mode and budget checks still apply. Other scan paths use the shared stage limits.
+**Selecting spectral smoothing.** The existing `stagewise` filter requires both central profile residuals to be between 0.5% and 2% of the pilot RMS. With `continuous_noise`, each residual must exceed the Stage 2 threshold (0.1% of pilot RMS by default), and the larger must be at most three times the smaller. If a central profile is denser than the proposed grid, the controller [checks for unresolved structure on that axis](#smoothing-grid-and-spline-stability). Signal mode and budget checks still apply. Other scan paths use the shared stage limits.
 
 **Adjusting the fit and tolerance.** The controller estimates noise RMS from the Fourier projection residual, accounting for the number of fitted coefficients. Let $r$ be that estimate divided by the RMS of the measured fitting grid. The weight $w$ and noise-corrected prediction NRMSE limit $\tau$ are
 
@@ -326,6 +326,53 @@ The [comparison plot](results_continuous_noise/noise_comparison.png) shows the p
 python -m unittest results_continuous_noise.test_continuous_noise
 python results_continuous_noise/compare.py --workers 4 --output noise_run
 python results_continuous_noise/plot.py --output noise_run
+```
+
+### Smoothing grid and spline stability
+
+The Python script and notebook keep `JOINT_STOPPING = "low_noise_only"` and `ADAPTIVE_STAGE3_GRID = False` as defaults. The spline check runs in every Joint Scan mode that fits high-order splines from rows and columns. To use the noise-dependent density check with the settings tested below, set the following options in either entry point.
+
+```python
+JOINT_STOPPING = "continuous_noise"
+ADAPTIVE_STAGE3_GRID = True
+SIGNAL_MODE = "legacy"
+JOINT_SMOOTHING = "qr"
+SCAN_ORDER = 1
+```
+
+**Smoothing grid.** With `continuous_noise`, a central profile can contain more samples than the proposed Fourier fit. On each such axis, the controller checks the profile residual for localized peaks and periodic structure. It keeps the original grid if the extra samples reveal no unresolved structure. On a square field, it can increase just the affected axis from 33 to 41 sites, extending the Fourier fit from 10 to 12 harmonics per direction. If detail remains unresolved or the budget is insufficient, the controller skips smoothing. On newly eligible grids, concentrated residuals in the fit or independent checks, an unresolved borderline result, or excessive uncertainty in noise power block confirmation. Inspect `density_check`, `fit_spike`, `check_spike`, `density_floor` and `density_pass` in the stage records.
+
+**Spline boundaries.** The controller ranks candidate fits by validation error. Before accepting degree 7, 9, 13 or 17, it evaluates the spline at knots, midpoints and extra positions in the two outermost intervals along each axis. It rejects nonfinite predictions and peaks above twice the largest measured magnitude on the selected rows and columns. It also rejects a fit if the maximum difference from the corresponding cubic spline near the boundary exceeds both 10% of the measured peak and four times the maximum interior difference. These thresholds are empirical. The next candidate is tested in validation order. This check takes no extra readings and keeps the stopping probes separate. See `rejected_spline_degrees` in the stage records.
+
+#### Paired validation against 31ad56b
+
+The comparison uses identical input fields, noise seeds and scan settings within each pair. The controller sees only requested measurements. After each scan, reference values provide an independent accuracy check. A joint pass at each $k$ requires $A_k$ of at least 50% and output NRMSE of at most 1%. Joint pass rates include unconfirmed scans. The false convergence rate counts confirmations with NRMSE above 1% on either grid, divided by all confirmations.
+
+**Built-in Cases 1–12.** All 48 combinations of field, data type and ensemble retained the same visits, stopping stages and reading counts under each of three settings. All met both accuracy limits, with zero false confirmations. The default used 105,301 readings with 40/48 joint passes at $k=5$ and 48/48 at $k=10$. With grid adjustment enabled, `stagewise` and `continuous_noise` each used 79,029 readings and achieved 46/48 and 48/48 joint passes. These counts were unchanged from `31ad56b`.
+
+- In the [density test](results_grid_spline_stability/grid_density.png), complex Cases 6, 9 and 12 used Multi-RBF at 40 dB on 321 × 321 and 563 × 563 inputs. The $k=10$ joint pass count rose from 0/30 to 30/30. The controller confirmed 26 of the 30 scans, all correctly.
+- In the [boundary examples](results_grid_spline_stability/edge_maps.png), the $k=10$ error on complex H018 fell from 20.084% to 0.570% at the same 2,324 readings. On real H049 at 50 dB it fell from 8,209.851% to 2.139% at 28,945 readings, still above the accuracy limit.
+
+**300 synthetic fields.** Each setting covered 4,800 paired scans on a 563 × 563 grid with real and complex values, Multi-KNN and Multi-RBF, and four noise conditions (no added noise, 50, 40 and 30 dB). The three settings yielded 14,400 pairs. Both versions used the same evaluation grids derived from the clean signal. The table reports per-scan medians for avoidance and NRMSE. The last three columns list $k=5$ first and $k=10$ second.
+
+| Setting | Version | Total readings | False confirmations | Median avoidance (%) | Median NRMSE (%) | Joint pass rate (%) |
+|---|---|---:|---:|---:|---:|---:|
+| Default | `31ad56b` | 25,847,177 | 2/1,283 (0.16%) | 76.80 / 94.12 | 0.9479 / 0.9540 | 43.65 / 51.46 |
+| Default | Updated | 25,808,566 | 2/1,284 (0.16%) | 76.80 / 94.12 | 0.9474 / 0.9530 | 43.71 / 51.52 |
+| `stagewise` | `31ad56b` | 22,905,392 | 491/2,379 (20.64%) | 77.24 / 94.24 | 0.9730 / 0.9804 | 42.60 / 47.94 |
+| `stagewise` | Updated | 22,882,746 | 482/2,383 (20.23%) | 77.24 / 94.24 | 0.9717 / 0.9776 | 42.73 / 48.21 |
+| `continuous_noise` | `31ad56b` | 28,104,593 | 316/2,094 (15.09%) | 77.23 / 94.23 | 1.0194 / 1.0276 | 42.19 / 45.90 |
+| `continuous_noise` | Updated | 18,373,392 | 304/2,116 (14.37%) | 78.64 / 94.60 | 0.9811 / 0.9998 | 42.25 / 49.69 |
+
+**Interpretation.** With `continuous_noise`, total readings fell by 34.62% and the $k=10$ joint pass rate rose by 3.79 percentage points. Of the 964 newly smoothed scans, 847 ended with `noise check failed`. Their readings still count toward the total. Requiring a convergence declaration as well as a joint pass changed the $k=5$ count from 1,629 to 1,570 and the $k=10$ count from 1,772 to 1,806. At 30 dB, just 6/1,200 updated scans passed at $k=10$ and none confirmed convergence. The synthetic fields also served to diagnose the original failures, so these figures describe regression performance on that cohort. The 97.14% result above is specific to the seven built-in complex fields. At 50 dB on the synthetic fields, the $k=5$ joint pass rate fell from 65.75% to 63.25% even as the $k=10$ rate improved.
+
+[Full report (Korean)](results_grid_spline_stability/README.md) · [Cases 1–12](results_grid_spline_stability/square/paired.csv) · [Synthetic scan pairs](results_grid_spline_stability/synthetic/paired.csv) · [Noise-level plot](results_grid_spline_stability/synthetic_noise.png) · [Results by model and data type](results_grid_spline_stability/synthetic/by_type.csv) · [Test results](results_grid_spline_stability/tests/summary.csv)
+
+The [recorded run](results_grid_spline_stability/tests/environment.csv) passed 113 tests, including 31 from five local research suites. A checkout with Git history through `31ad56b` can repeat all scan comparisons and 82 tests. Use `--check` for those tests and a one-field replay, or omit it for the full comparison in a new temporary directory.
+
+```bash
+python3 -m pip install numpy scipy matplotlib pandas scikit-learn threadpoolctl nbformat markdown beautifulsoup4
+sh results_grid_spline_stability/reproduce/run.sh --check
 ```
 
 ### Adaptive Stage 3 grid

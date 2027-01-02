@@ -2387,14 +2387,54 @@ def _surface(axes, values, degree, power=False, *, cubic_backend="make_interp_sp
     """Build a tensor spline in normalized coordinates, also evaluable at off-grid locations."""
     spline = _tensor_spline(axes, values, degree, cubic_backend)
 
-    def evaluate(shape=None, points=None):
-        if shape is not None:
+    def evaluate(shape=None, points=None, *, query_axes=None):
+        if query_axes is not None:
+            y, x = query_axes
+        elif shape is not None:
             y,x = [np.linspace(0.,1.,n) for n in shape]
         else:
             y,x = points.T
-        z = spline(y, x, grid=shape is not None)
+        z = spline(y, x, grid=points is None)
         return np.sqrt(np.maximum(z,0.)) if power else z
     return evaluate
+
+
+def _edge_test_axis(nodes):
+    """Check between knots, including subpixel positions close to the four corners."""
+    step = np.diff(nodes)
+    mid = nodes[:-1] + .5*step
+    ends = np.unique([0, min(1, len(step)-1), max(0, len(step)-2), len(step)-1])
+    extra = nodes[ends, None] + step[ends, None]*np.array([.125, .25, .75, .875])
+    return np.unique(np.r_[nodes, mid, extra.ravel()])
+
+
+def _select_cross_spline(candidates, axes, peak, full_shape=None):
+    """Reject boundary ringing before the independent stopping probes are used."""
+    ordered = sorted(candidates, key=lambda c: c[0])
+    if ordered[0][1] <= 5:
+        return ordered[0], ()
+    test = tuple(_edge_test_axis(nodes) for nodes in axes)
+    edge = [(u < a[min(2, len(a)-1)]) | (u > a[max(0, len(a)-3)]) for u, a in zip(test, axes)]
+    border = edge[0][:, None] | edge[1][None, :]
+    cubic = {power: trial for _, degree, trial, power in candidates if degree == 3}
+    reference = {}
+    rejected = []
+    for candidate in ordered:
+        _, degree, trial, power = candidate
+        if degree <= 5:
+            return candidate, tuple(rejected)
+        if power not in reference:
+            reference[power] = cubic[power](query_axes=test)
+        pred = trial(query_axes=test)
+        gap = abs(pred-reference[power])
+        interior = np.max(gap[~border], initial=0.)
+        # Require both a substantial amplitude discrepancy and concentration at the edge.
+        if (np.isfinite(pred).all() and np.max(abs(pred)) <= 2*peak
+                and np.max(gap[border], initial=0.) <= max(.1*peak, 4*interior)
+                and (full_shape is None or np.max(abs(trial(full_shape))) <= 2*peak)):
+            return candidate, tuple(rejected)
+        rejected.append(degree)
+    raise RuntimeError("The cross-spline candidates must include a cubic fallback.")
 
 
 def _line_features(line):
@@ -2650,20 +2690,93 @@ def _noise_weight(ratio):
     return (ratio / np.hypot(ratio, NRMSE_TARGET))**2
 
 
+def _smoothing_width(size):
+    return max(1, round(10*(size-1)/32))
+
+
+def _residual_spike(residual, df, leverage=1., *, tests=None):
+    """Check for localized structure using a nominal 1% family-wise noise threshold."""
+    from scipy.special import betaincinv
+    scale = 1. if np.iscomplexobj(residual) else .5
+    tail = .01/(residual.size if tests is None else tests)
+    cutoff = betaincinv(scale, scale*(df-1), 1-tail)
+    energy = abs(residual)**2
+    return bool(np.any((leverage > 1.e-10) & (energy > cutoff*energy.sum()*leverage)))
+
+
+def _profile_detail(nodes, profile, size):
+    """Look for a localized or oscillatory component outside the proposed Fourier fit."""
+    from scipy.special import betaincinv
+    width = _smoothing_width(size)
+    basis = _fourier_design(nodes, width)[:, width:]
+    q = np.linalg.qr(np.column_stack((basis.real, basis[:, 1:].imag)), mode="reduced")[0]
+    residual = profile-q @ (q.T @ profile)
+    power = np.vdot(residual, residual).real
+    if power <= np.finfo(float).eps*np.vdot(profile, profile).real:
+        return False
+    # For white Gaussian noise, a squared, leverage-corrected projection divided
+    # by the residual power follows a beta law in the residual subspace.
+    df = len(profile)-q.shape[1]
+    if df <= 2:
+        return True
+    scale = 1. if np.iscomplexobj(profile) else .5
+    # Test individual sites and sine/cosine pairs on a half-cycle frequency grid.
+    tail = .01/(2*len(profile))
+    leverage = 1-np.sum(q**2, axis=1)
+    if _residual_spike(residual, df, leverage, tests=2*len(profile)):
+        return True
+    pair_limit = betaincinv(2*scale, scale*(df-2), 1-tail)
+    frequencies = np.arange(int(2*width/1.5)+1, len(profile))/2
+    for i in range(0, len(frequencies), 64):
+        phase = 2*np.pi*frequencies[i:i+64, None]*nodes
+        pair = np.stack((np.cos(phase), np.sin(phase)), axis=-1)
+        pair -= q @ (q.T @ pair)
+        u, singular, _ = np.linalg.svd(pair, full_matrices=False)
+        coeff = u.transpose(0, 2, 1) @ residual
+        energy = np.where(singular > 1.e-6, abs(coeff)**2, 0.).sum(axis=1)
+        if np.any(energy > pair_limit*power):
+            return True
+    return False
+
+
+def _density_noise_floor(sigma, signal, fit_df, observed):
+    """Nominal excess RMS from comparing two independent white-noise powers."""
+    from scipy.special import fdtri
+    if signal <= 0:
+        return None
+    components = 2 if np.iscomplexobj(observed) else 1
+    ratio = fdtri(components*observed.size, components*fit_df, .99)
+    return float(sigma*np.sqrt((ratio-1.)/signal))
+
+
+def _smoothing_grid(grid, profiles, shape):
+    """Keep the coarse fit when extra profile samples contain no resolved detail."""
+    selected = list(shape)
+    for i, (n, p, size) in enumerate(zip(grid.shape, profiles, shape)):
+        if len(p) <= size:
+            continue
+        nodes = _nodes(n, len(p))/(n-1)
+        if not _profile_detail(nodes, p, size):
+            continue
+        # Match the 12-harmonic profile model when the ordinary 10 harmonics miss detail.
+        # Leave stronger unresolved structure to local or row-and-column acquisition.
+        if _smoothing_width(size) >= 12 or _profile_detail(nodes, p, 41):
+            return None
+        selected[i] = 41
+    return tuple(selected)
+
+
 def _continuous_profile_test(grid, profiles, residuals, rms, shape, pilot_limit):
-    """Screen for broadband noise without a fixed upper noise cutoff."""
+    """Return an eligible smoothing shape or None if signal detail or weak noise precludes a fit."""
     if not (rms > 0 and min(residuals) > pilot_limit*rms and max(residuals) <= 3*min(residuals)):
-        return False
-    # Avoid assigning detail resolved by a denser profile to a coarser Fourier grid.
-    if any(len(p) > n for p, n in zip(profiles, shape)):
-        return False
+        return None
     # A cusp at a zero of a measured magnitude can disappear in the power profile.
     if all(np.isrealobj(p) and np.min(p) >= 0 for p in profiles):
         for n, profile in zip(grid.shape, profiles):
             u = _nodes(n, len(profile))/(n-1)
             if _profile_noise(u, (profile/rms)**2) <= pilot_limit:
-                return False
-    return True
+                return None
+    return _smoothing_grid(grid, profiles, shape)
 
 
 def _noise_limit(limits, weight):
@@ -2712,7 +2825,7 @@ def _smooth_surface(axes, values, *, smoothing=None, cubic_backend="make_interp_
     method = _resolve_smoothing(smoothing)
     factors = []
     for nodes in axes:
-        width = max(1, round(10*(len(nodes)-1)/32))
+        width = _smoothing_width(len(nodes))
         design = _fourier_design(nodes, width)
         if method == "qr":
             q, r = np.linalg.qr(design)
@@ -2737,6 +2850,12 @@ def _smooth_surface(axes, values, *, smoothing=None, cubic_backend="make_interp_
         bases = (None, None) if method == "direct_svd" else (qy, qx)
         coef = _noise_blend(matrix, sigma, axes, bases, weight)
         noise_info.update(smoothing_noise_ratio=ratio, smoothing_weight=weight)
+        if noise_info.get("density_check"):
+            # Projector diagonal for the unmodeled part of a tensor-product fit.
+            support = np.outer(np.sum(abs(qy)**2, axis=1), np.sum(abs(qx)**2, axis=1))
+            noise_info["fit_df"] = values.size-block.size
+            noise_info["fit_spike"] = _residual_spike(
+                residual if np.iscomplexobj(values) else residual.real, values.size-block.size, 1-support)
     if method == "direct_svd":
         return _surface(axes, coef, 3, cubic_backend=cubic_backend), sigma
 
@@ -3599,11 +3718,16 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
     coarse = local and not noisy and err is not None and err>.2
     rank_est = np.linalg.matrix_rank(values,tol=1.e-5*np.linalg.norm(values))
     # Check both central profiles before allowing spectral smoothing.
-    # A fixed lattice is used only when the nominal sampling density supports it.
     rms = np.sqrt(np.mean(np.abs(values)**2))
     smoothing_shape = grid.stage_shape(33)
-    noise_candidate = (_continuous_profile_test(grid, profiles, residuals, rms, smoothing_shape, pilot_limit)
-                       if noise_info is not None else rms>0 and min(residuals)>.005*rms and max(residuals)<.02*rms)
+    if noise_info is not None:
+        denser = any(len(p) > n for p, n in zip(profiles, smoothing_shape))
+        smoothing_shape = _continuous_profile_test(grid, profiles, residuals, rms, smoothing_shape, pilot_limit)
+        noise_candidate = smoothing_shape is not None
+        if denser and noise_candidate:
+            noise_info["density_check"] = True
+    else:
+        noise_candidate = rms>0 and min(residuals)>.005*rms and max(residuals)<.02*rms
     smooth = (selected_mode in ("legacy", "low_frequency") and noise_candidate
               and limit-count()>=np.prod(smoothing_shape)+192 and checks>=192)
     local_start = 3
@@ -3676,17 +3800,29 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                 # A single extra batch resolves a borderline result on either side of the limit.
                 # The fit and the noise estimate stay frozen throughout all checks.
                 extend = False
+                resolved = True
                 if noise_info:
                     threshold = _noise_limit(schedule[stage], noise_info["smoothing_weight"])
-                    extend = (stage == 4 and signal > 0
-                              and _borderline_noise_test(observed, residual, sigma, threshold))
+                    borderline = (stage >= 4 and signal > 0
+                                  and _borderline_noise_test(observed, residual, sigma, threshold))
+                    extend = stage == 4 and borderline
                     noise_info.update(confirmation_pending=extend, pooled_checks=len(all_q))
+                    if noise_info.get("density_check"):
+                        # Extra profile sites cannot certify off-axis detail. Do not let a
+                        # concentrated fit or check residual count as uniform noise power.
+                        spike = _residual_spike(residual, len(residual))
+                        floor = _density_noise_floor(sigma, signal, noise_info["fit_df"], observed)
+                        resolved = (not (noise_info["fit_spike"] or spike or borderline)
+                                    and corrected is not None and floor is not None
+                                    and np.hypot(corrected, floor) <= threshold)
+                        noise_info.update(check_spike=spike, density_floor=floor,
+                                          density_pass=bool(resolved) if stage >= 4 else None)
                 passed = checkpoint(surface,label,q,score(surface,q),sigma,corrected,
                                     gate="smooth" if stage>=4 else None, test="adjusted")
                 if pending_defect or stage < 4 or extend:
                     continue
                 change = history[-1]["frequency_change"]
-                if (change is not None and change<=FMAX_REL_TOL
+                if (resolved and change is not None and change<=FMAX_REL_TOL
                         and (corrected is not None and corrected<=confirm_tol if fixed_limits else passed)):
                     reason = "noise confirmed"
                 break
@@ -3895,21 +4031,12 @@ def _joint_sample(grid, mode, acquire, model_id, phase, configs, fraction,
                                          cubic_backend=stage_cubic)
                         error = score(trial,train_check)
                         candidates.append((error if error is not None else np.inf,k,trial,power))
-                err,degree,surface,power = min(candidates,key=lambda t:t[0])
-                if selected_mode == "high_frequency" and degree > 5:
-                    # A small error on a few points can hide edge oscillations in high-order splines.
-                    # Check the candidate against the measured cross before using the held-out probes.
-                    peak = max(np.max(abs(block)), np.max(abs(cols), initial=0.))
-                    rejected = []
-                    for err,degree,surface,power in sorted(candidates, key=lambda t:t[0]):
-                        if degree <= 5:
-                            break
-                        trial_peak = np.max(abs(surface(shape)))
-                        if np.isfinite(trial_peak) and trial_peak <= 2*peak:
-                            break
-                        rejected.append(degree)
-                    if rejected:
-                        transfer = dict(transfer or {}, rejected_spline_degrees=tuple(rejected))
+                peak = max(np.max(abs(block)), np.max(abs(cols), initial=0.))
+                choice, rejected = _select_cross_spline(
+                    candidates, grid.unit_axes(axes), peak, shape if selected_mode == "high_frequency" else None)
+                err, degree, surface, power = choice
+                if rejected:
+                    transfer = dict(transfer or {}, rejected_spline_degrees=rejected)
                 q = q[1::2]
                 err = score(surface,q)
                 label = f"cross spline {degree}" + (" power" if power else "")
@@ -5373,6 +5500,14 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
             value = "unavailable" if error is None else f"{error:.5%}"
             print(f"    Stagewise {h['stage_test']} NRMSE {value} | Limit {h['prediction_tolerance']:.3%} | "
                   f"Error test {'passed' if h['tolerance_pass'] else 'failed'}")
+        if h.get("density_check"):
+            if h["stage"] == 3:
+                ny, nx = h["working_shape"]
+                print(f"    Profile support checked for smoothing on {ny} × {nx} sites.")
+            if h["density_pass"] is False:
+                issue = ("localized fit residual" if h["fit_spike"] else
+                         "localized check residual" if h["check_spike"] else "uncertain error margin")
+                print(f"    Smoothing grid not verified | {issue}")
         if h.get("confirmation_pending"):
             print("    Borderline noise check. Stage 5 requires 192 more fresh readings.")
         if h.get("smoothing_weight") is not None and h["stage"] == 3:
@@ -5395,7 +5530,7 @@ def _run_numbered(grid, scan_mode, option, value_type, reader, antenna,
             print(f"    Independent checks {h['validation_n']} | NRMSE {label} | "
                   f"{'passed' if h['validation_pass'] else 'not verified'}")
         if h.get("rejected_spline_degrees"):
-            print(f"    High-order spline peak check rejected degrees {h['rejected_spline_degrees']}")
+            print(f"    High-order spline stability check rejected degrees {h['rejected_spline_degrees']}")
         if h.get("transfer_n"):
             scores = h["transfer_nrmse"]
 
@@ -5743,6 +5878,9 @@ def stage_rows(cases):
                         record.update(h.get("signal_features", {}))
                     if h.get("rejected_spline_degrees"):
                         record["rejected_spline_degrees"] = h["rejected_spline_degrees"]
+                    if h.get("density_check"):
+                        for key in ("density_check", "fit_spike", "check_spike", "density_floor", "density_pass"):
+                            record[key] = h[key]
                     if "smoothing_weight" in h:
                         record.update(smoothing_weight=h["smoothing_weight"],
                                       smoothing_noise_ratio=h["smoothing_noise_ratio"],
@@ -6066,6 +6204,9 @@ def run_all(scan_mode=0, option="all", value_type="complex", shape="k20", *,
     Pass adaptive_tolerance as a fraction to override it. The strict rule uses .001.
     Choose joint_stopping="stagewise" for the shared schedule with a 0.1% pilot limit.
     Choose "continuous_noise" to vary the spectral fit and corrected limit with measured noise.
+    A denser pilot profile is screened for unresolved detail. The smoothing grid can grow
+    per axis, and concentrated fit or probe errors block confirmation on this path.
+    Cross splines above degree five are checked for boundary ringing in every mode.
     Choose joint_stopping="stagewise_by_mode" for editable examples or "stagewise_optimized"
     for limits fitted on 300 synthetic fields. Specify "low_frequency", "high_frequency" or
     "defect" for a known signal. With signal_mode="auto", the optimized rule uses a separate

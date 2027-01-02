@@ -1,0 +1,4 @@
+﻿policy,n,total_old,total_new,saved_pct,fewer,more,same,false_old_only,false_new_only,J5_new_only,J5_old_only,max_abs_delta_E5,J10_new_only,J10_old_only,max_abs_delta_E10,same_route
+continuous_noise,96,248472,248472,0,0,0,96,0,0,0,0,3.124099408738368e-06,0,0,3.889918433863659e-06,96
+low_noise_only,96,286213,286213,0,0,0,96,0,0,0,0,1.605290138276608e-05,0,0,1.908075298937689e-05,96
+stagewise,96,248088,248088,0,0,0,96,0,0,0,0,1.605290138276608e-05,0,0,1.908075298937689e-05,96

@@ -1,0 +1,14 @@
+﻿suite,passed,seconds
+test_adaptive_stopping,10,4.779
+test_benchmarks,4,23.634
+test_budget,26,12.501
+test_continuous_noise,7,0.806
+test_defaults,4,21.222
+test_low_frequency,5,0.767
+test_mode_review,8,5.84
+test_next_grid,4,0.755
+test_ranges,17,8.5
+test_signal_modes,8,14.807
+test_stage3_grid,6,30.493
+test_stage_validation,6,0.473
+verify_stability,8,3.193

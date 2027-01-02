@@ -1,0 +1,12 @@
+﻿component,version
+platform,macOS-15.5-arm64-arm-64bit
+python,3.12.7
+numpy,1.26.4
+scipy,1.13.1
+matplotlib,3.9.2
+pandas,2.2.3
+scikit-learn,1.5.1
+threadpoolctl,3.5.0
+markdown,3.7
+beautifulsoup4,4.12.3
+nbformat,5.10.4

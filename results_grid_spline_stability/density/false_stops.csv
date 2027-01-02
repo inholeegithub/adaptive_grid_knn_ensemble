@@ -1,0 +1,1 @@
+﻿policy,case,nominal_input,seed,stage_old,stage_new,stop_old,stop_new,M_old,M_new,A5_old,A5_new,A10_old,A10_new,E5_old,E5_new,E10_old,E10_new,J5_old,J5_new,J10_old,J10_new,confirmed_old,confirmed_new,false_stop_old,false_stop_new,method_old,method_new,smooth_old,smooth_new,same_N5,same_N10,delta_M,delta_stage,delta_A5,delta_A10,delta_E5,delta_E10

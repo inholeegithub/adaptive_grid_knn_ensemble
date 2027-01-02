@@ -1,0 +1,1205 @@
+﻿case,kind,model,window,policy,stage,method,added,count,frequency,prediction_pct,adjusted_pct,version
+1,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.238003921341013,,,new
+1,complex,Multi-KNN,square,continuous_noise,2,pilot verification,200,281,4.238003921341013,15.23931896258045,,new
+1,complex,Multi-KNN,square,continuous_noise,3,local spline,2032,2313,22.17933707804755,4.843868094377701,,new
+1,complex,Multi-KNN,square,continuous_noise,4,local spline,1321,3634,22.77858663476748,1.417600736442912,,new
+1,complex,Multi-KNN,square,continuous_noise,5,local spline,612,4246,22.77858663476748,0.8216146461488475,,new
+1,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.238003921341013,,,old
+1,complex,Multi-KNN,square,continuous_noise,2,pilot verification,200,281,4.238003921341013,15.23931896258045,,old
+1,complex,Multi-KNN,square,continuous_noise,3,local spline,2032,2313,22.17933707804755,4.843868094377701,,old
+1,complex,Multi-KNN,square,continuous_noise,4,local spline,1321,3634,22.77858663476748,1.417600736442912,,old
+1,complex,Multi-KNN,square,continuous_noise,5,local spline,612,4246,22.77858663476748,0.8216146461488475,,old
+1,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.238003921341013,,,new
+1,complex,Multi-KNN,square,low_noise_only,2,pilot verification,320,401,4.238003921341013,15.23931896258045,,new
+1,complex,Multi-KNN,square,low_noise_only,3,local spline,2032,2433,22.17933707804755,4.72667324615531,,new
+1,complex,Multi-KNN,square,low_noise_only,4,local spline,1317,3750,22.77858663476748,0.9498696445059682,,new
+1,complex,Multi-KNN,square,low_noise_only,5,local spline,611,4361,22.77858663476748,0.8590979417327385,,new
+1,complex,Multi-KNN,square,low_noise_only,6,local spline,612,4973,22.77858663476748,1.081027439393019,,new
+1,complex,Multi-KNN,square,low_noise_only,7,local spline,612,5585,22.77858663476748,0.9360454373288051,,new
+1,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.238003921341013,,,old
+1,complex,Multi-KNN,square,low_noise_only,2,pilot verification,320,401,4.238003921341013,15.23931896258045,,old
+1,complex,Multi-KNN,square,low_noise_only,3,local spline,2032,2433,22.17933707804755,4.72667324615531,,old
+1,complex,Multi-KNN,square,low_noise_only,4,local spline,1317,3750,22.77858663476748,0.9498696445059682,,old
+1,complex,Multi-KNN,square,low_noise_only,5,local spline,611,4361,22.77858663476748,0.8590979417327385,,old
+1,complex,Multi-KNN,square,low_noise_only,6,local spline,612,4973,22.77858663476748,1.081027439393019,,old
+1,complex,Multi-KNN,square,low_noise_only,7,local spline,612,5585,22.77858663476748,0.9360454373288051,,old
+1,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.238003921341013,,,new
+1,complex,Multi-KNN,square,stagewise,2,pilot verification,200,281,4.238003921341013,15.23931896258045,,new
+1,complex,Multi-KNN,square,stagewise,3,local spline,2032,2313,22.17933707804755,4.843868094377701,,new
+1,complex,Multi-KNN,square,stagewise,4,local spline,1321,3634,22.77858663476748,1.417600736442912,,new
+1,complex,Multi-KNN,square,stagewise,5,local spline,612,4246,22.77858663476748,0.8216146461488475,,new
+1,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.238003921341013,,,old
+1,complex,Multi-KNN,square,stagewise,2,pilot verification,200,281,4.238003921341013,15.23931896258045,,old
+1,complex,Multi-KNN,square,stagewise,3,local spline,2032,2313,22.17933707804755,4.843868094377701,,old
+1,complex,Multi-KNN,square,stagewise,4,local spline,1321,3634,22.77858663476748,1.417600736442912,,old
+1,complex,Multi-KNN,square,stagewise,5,local spline,612,4246,22.77858663476748,0.8216146461488475,,old
+1,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.238003921341013,,,new
+1,complex,Multi-RBF,square,continuous_noise,2,pilot verification,200,281,4.238003921341013,14.57617362942558,,new
+1,complex,Multi-RBF,square,continuous_noise,3,local spline,2032,2313,22.17933707804755,3.995723288517235,,new
+1,complex,Multi-RBF,square,continuous_noise,4,local spline,1321,3634,22.77858663476748,1.217221420168723,,new
+1,complex,Multi-RBF,square,continuous_noise,5,local spline,612,4246,22.77858663476748,0.961851968788702,,new
+1,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.238003921341013,,,old
+1,complex,Multi-RBF,square,continuous_noise,2,pilot verification,200,281,4.238003921341013,14.57617362942558,,old
+1,complex,Multi-RBF,square,continuous_noise,3,local spline,2032,2313,22.17933707804755,3.995723288517235,,old
+1,complex,Multi-RBF,square,continuous_noise,4,local spline,1321,3634,22.77858663476748,1.217221420168723,,old
+1,complex,Multi-RBF,square,continuous_noise,5,local spline,612,4246,22.77858663476748,0.961851968788702,,old
+1,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.238003921341013,,,new
+1,complex,Multi-RBF,square,low_noise_only,2,pilot verification,320,401,4.238003921341013,14.57617362942558,,new
+1,complex,Multi-RBF,square,low_noise_only,3,local spline,2032,2433,22.17933707804755,4.972998858101209,,new
+1,complex,Multi-RBF,square,low_noise_only,4,local spline,1317,3750,22.77858663476748,1.410637821987973,,new
+1,complex,Multi-RBF,square,low_noise_only,5,local spline,611,4361,22.77858663476748,0.9138862307763541,,new
+1,complex,Multi-RBF,square,low_noise_only,6,local spline,612,4973,22.77858663476748,1.206946692040554,,new
+1,complex,Multi-RBF,square,low_noise_only,7,local spline,612,5585,22.77858663476748,1.022856607972165,,new
+1,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.238003921341013,,,old
+1,complex,Multi-RBF,square,low_noise_only,2,pilot verification,320,401,4.238003921341013,14.57617362942558,,old
+1,complex,Multi-RBF,square,low_noise_only,3,local spline,2032,2433,22.17933707804755,4.972998858101209,,old
+1,complex,Multi-RBF,square,low_noise_only,4,local spline,1317,3750,22.77858663476748,1.410637821987973,,old
+1,complex,Multi-RBF,square,low_noise_only,5,local spline,611,4361,22.77858663476748,0.9138862307763541,,old
+1,complex,Multi-RBF,square,low_noise_only,6,local spline,612,4973,22.77858663476748,1.206946692040554,,old
+1,complex,Multi-RBF,square,low_noise_only,7,local spline,612,5585,22.77858663476748,1.022856607972165,,old
+1,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.238003921341013,,,new
+1,complex,Multi-RBF,square,stagewise,2,pilot verification,200,281,4.238003921341013,14.57617362942558,,new
+1,complex,Multi-RBF,square,stagewise,3,local spline,2032,2313,22.17933707804755,3.995723288517235,,new
+1,complex,Multi-RBF,square,stagewise,4,local spline,1321,3634,22.77858663476748,1.217221420168723,,new
+1,complex,Multi-RBF,square,stagewise,5,local spline,612,4246,22.77858663476748,0.961851968788702,,new
+1,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.238003921341013,,,old
+1,complex,Multi-RBF,square,stagewise,2,pilot verification,200,281,4.238003921341013,14.57617362942558,,old
+1,complex,Multi-RBF,square,stagewise,3,local spline,2032,2313,22.17933707804755,3.995723288517235,,old
+1,complex,Multi-RBF,square,stagewise,4,local spline,1321,3634,22.77858663476748,1.217221420168723,,old
+1,complex,Multi-RBF,square,stagewise,5,local spline,612,4246,22.77858663476748,0.961851968788702,,old
+1,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.994725738396625,,,new
+1,real,Multi-KNN,square,continuous_noise,2,pilot verification,218,299,4.994725738396625,8.479232426582413,,new
+1,real,Multi-KNN,square,continuous_noise,3,local spline,2032,2331,23.57595203371737,1.868805218023556,,new
+1,real,Multi-KNN,square,continuous_noise,4,local spline,1321,3652,23.57595203371737,0.8200603466434324,,new
+1,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.994725738396625,,,old
+1,real,Multi-KNN,square,continuous_noise,2,pilot verification,218,299,4.994725738396625,8.479232426582413,,old
+1,real,Multi-KNN,square,continuous_noise,3,local spline,2032,2331,23.57595203371737,1.868805218023556,,old
+1,real,Multi-KNN,square,continuous_noise,4,local spline,1321,3652,23.57595203371737,0.8200603466434324,,old
+1,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.994725738396625,,,new
+1,real,Multi-KNN,square,low_noise_only,2,pilot verification,346,427,4.994725738396625,8.479232426582413,,new
+1,real,Multi-KNN,square,low_noise_only,3,local spline,2032,2459,23.57595203371737,2.263472973118152,,new
+1,real,Multi-KNN,square,low_noise_only,4,local spline,1484,3943,23.57595203371737,0.8161502713949699,,new
+1,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.994725738396625,,,old
+1,real,Multi-KNN,square,low_noise_only,2,pilot verification,346,427,4.994725738396625,8.479232426582413,,old
+1,real,Multi-KNN,square,low_noise_only,3,local spline,2032,2459,23.57595203371737,2.263472973118152,,old
+1,real,Multi-KNN,square,low_noise_only,4,local spline,1484,3943,23.57595203371737,0.8161502713949699,,old
+1,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.994725738396625,,,new
+1,real,Multi-KNN,square,stagewise,2,pilot verification,218,299,4.994725738396625,8.479232426582413,,new
+1,real,Multi-KNN,square,stagewise,3,local spline,2032,2331,23.57595203371737,1.868805218023556,,new
+1,real,Multi-KNN,square,stagewise,4,local spline,1321,3652,23.57595203371737,0.8200603466434324,,new
+1,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.994725738396625,,,old
+1,real,Multi-KNN,square,stagewise,2,pilot verification,218,299,4.994725738396625,8.479232426582413,,old
+1,real,Multi-KNN,square,stagewise,3,local spline,2032,2331,23.57595203371737,1.868805218023556,,old
+1,real,Multi-KNN,square,stagewise,4,local spline,1321,3652,23.57595203371737,0.8200603466434324,,old
+1,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.994725738396625,,,new
+1,real,Multi-RBF,square,continuous_noise,2,pilot verification,218,299,4.994725738396625,8.805574429870841,,new
+1,real,Multi-RBF,square,continuous_noise,3,local spline,2032,2331,23.57595203371737,3.052494698845734,,new
+1,real,Multi-RBF,square,continuous_noise,4,local spline,1321,3652,23.57595203371737,0.9728141911800969,,new
+1,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.994725738396625,,,old
+1,real,Multi-RBF,square,continuous_noise,2,pilot verification,218,299,4.994725738396625,8.805574429870841,,old
+1,real,Multi-RBF,square,continuous_noise,3,local spline,2032,2331,23.57595203371737,3.052494698845734,,old
+1,real,Multi-RBF,square,continuous_noise,4,local spline,1321,3652,23.57595203371737,0.9728141911800969,,old
+1,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.994725738396625,,,new
+1,real,Multi-RBF,square,low_noise_only,2,pilot verification,346,427,4.994725738396625,8.805574429870841,,new
+1,real,Multi-RBF,square,low_noise_only,3,local spline,2032,2459,23.57595203371737,1.947072055377048,,new
+1,real,Multi-RBF,square,low_noise_only,4,local spline,1484,3943,23.57595203371737,0.8828723470382277,,new
+1,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.994725738396625,,,old
+1,real,Multi-RBF,square,low_noise_only,2,pilot verification,346,427,4.994725738396625,8.805574429870841,,old
+1,real,Multi-RBF,square,low_noise_only,3,local spline,2032,2459,23.57595203371737,1.947072055377048,,old
+1,real,Multi-RBF,square,low_noise_only,4,local spline,1484,3943,23.57595203371737,0.8828723470382277,,old
+1,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.994725738396625,,,new
+1,real,Multi-RBF,square,stagewise,2,pilot verification,218,299,4.994725738396625,8.805574429870841,,new
+1,real,Multi-RBF,square,stagewise,3,local spline,2032,2331,23.57595203371737,3.052494698845734,,new
+1,real,Multi-RBF,square,stagewise,4,local spline,1321,3652,23.57595203371737,0.9728141911800969,,new
+1,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.994725738396625,,,old
+1,real,Multi-RBF,square,stagewise,2,pilot verification,218,299,4.994725738396625,8.805574429870841,,old
+1,real,Multi-RBF,square,stagewise,3,local spline,2032,2331,23.57595203371737,3.052494698845734,,old
+1,real,Multi-RBF,square,stagewise,4,local spline,1321,3652,23.57595203371737,0.9728141911800969,,old
+2,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.996320824135394,,,new
+2,complex,Multi-KNN,square,continuous_noise,2,pilot verification,280,361,4.996320824135394,26.65010442302963,,new
+2,complex,Multi-KNN,square,continuous_noise,3,local spline,448,809,12.19757360277143,6.717251777075034,,new
+2,complex,Multi-KNN,square,continuous_noise,4,local spline,388,1197,23.32805681478035,7.445926617588889,,new
+2,complex,Multi-KNN,square,continuous_noise,5,local spline,404,1601,30.78317557824523,0.403575967215695,,new
+2,complex,Multi-KNN,square,continuous_noise,6,local spline,872,2473,34.18009331754148,0.6825017120025132,,new
+2,complex,Multi-KNN,square,continuous_noise,7,local spline,32,2505,34.18009331754148,0.6995897016135291,,new
+2,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.996320824135394,,,old
+2,complex,Multi-KNN,square,continuous_noise,2,pilot verification,280,361,4.996320824135394,26.65010442302963,,old
+2,complex,Multi-KNN,square,continuous_noise,3,local spline,448,809,12.19757360277143,6.717251777075034,,old
+2,complex,Multi-KNN,square,continuous_noise,4,local spline,388,1197,23.32805681478035,7.445926617588889,,old
+2,complex,Multi-KNN,square,continuous_noise,5,local spline,404,1601,30.78317557824523,0.403575967215695,,old
+2,complex,Multi-KNN,square,continuous_noise,6,local spline,872,2473,34.18009331754148,0.6825017120025132,,old
+2,complex,Multi-KNN,square,continuous_noise,7,local spline,32,2505,34.18009331754148,0.6995897016135291,,old
+2,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.996320824135394,,,new
+2,complex,Multi-KNN,square,low_noise_only,2,pilot verification,400,481,4.996320824135394,26.65010442302963,,new
+2,complex,Multi-KNN,square,low_noise_only,3,local spline,448,929,12.19757360277143,9.662664250492345,,new
+2,complex,Multi-KNN,square,low_noise_only,4,local spline,388,1317,23.32805681478035,3.453382721831154,,new
+2,complex,Multi-KNN,square,low_noise_only,5,local spline,404,1721,30.78317557824523,0.8606796653155182,,new
+2,complex,Multi-KNN,square,low_noise_only,6,local spline,872,2593,34.18009331754148,0.5225394257865461,,new
+2,complex,Multi-KNN,square,low_noise_only,7,local scattered cubic,1128,3721,33.57587073301949,0.1875308787828283,,new
+2,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.996320824135394,,,old
+2,complex,Multi-KNN,square,low_noise_only,2,pilot verification,400,481,4.996320824135394,26.65010442302963,,old
+2,complex,Multi-KNN,square,low_noise_only,3,local spline,448,929,12.19757360277143,9.662664250492345,,old
+2,complex,Multi-KNN,square,low_noise_only,4,local spline,388,1317,23.32805681478035,3.453382721831154,,old
+2,complex,Multi-KNN,square,low_noise_only,5,local spline,404,1721,30.78317557824523,0.8606796653155182,,old
+2,complex,Multi-KNN,square,low_noise_only,6,local spline,872,2593,34.18009331754148,0.5225394257865461,,old
+2,complex,Multi-KNN,square,low_noise_only,7,local scattered cubic,1128,3721,33.57587073301949,0.1875308787828283,,old
+2,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.996320824135394,,,new
+2,complex,Multi-KNN,square,stagewise,2,pilot verification,280,361,4.996320824135394,26.65010442302963,,new
+2,complex,Multi-KNN,square,stagewise,3,local spline,448,809,12.19757360277143,6.717251777075034,,new
+2,complex,Multi-KNN,square,stagewise,4,local spline,388,1197,23.32805681478035,7.445926617588889,,new
+2,complex,Multi-KNN,square,stagewise,5,local spline,404,1601,30.78317557824523,0.403575967215695,,new
+2,complex,Multi-KNN,square,stagewise,6,local spline,872,2473,34.18009331754148,0.6825017120025132,,new
+2,complex,Multi-KNN,square,stagewise,7,local spline,32,2505,34.18009331754148,0.6995897016135291,,new
+2,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.996320824135394,,,old
+2,complex,Multi-KNN,square,stagewise,2,pilot verification,280,361,4.996320824135394,26.65010442302963,,old
+2,complex,Multi-KNN,square,stagewise,3,local spline,448,809,12.19757360277143,6.717251777075034,,old
+2,complex,Multi-KNN,square,stagewise,4,local spline,388,1197,23.32805681478035,7.445926617588889,,old
+2,complex,Multi-KNN,square,stagewise,5,local spline,404,1601,30.78317557824523,0.403575967215695,,old
+2,complex,Multi-KNN,square,stagewise,6,local spline,872,2473,34.18009331754148,0.6825017120025132,,old
+2,complex,Multi-KNN,square,stagewise,7,local spline,32,2505,34.18009331754148,0.6995897016135291,,old
+2,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.996320824135394,,,new
+2,complex,Multi-RBF,square,continuous_noise,2,pilot verification,280,361,4.996320824135394,26.41441393687789,,new
+2,complex,Multi-RBF,square,continuous_noise,3,local spline,448,809,12.19757360277143,6.685248271427921,,new
+2,complex,Multi-RBF,square,continuous_noise,4,local spline,388,1197,23.32805681478035,7.485635745263257,,new
+2,complex,Multi-RBF,square,continuous_noise,5,local spline,404,1601,30.78317557824523,0.3409903517662753,,new
+2,complex,Multi-RBF,square,continuous_noise,6,local spline,872,2473,34.18009331754148,0.4355175493658895,,new
+2,complex,Multi-RBF,square,continuous_noise,7,local spline,32,2505,34.18009331754148,0.4414694572820901,,new
+2,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.996320824135394,,,old
+2,complex,Multi-RBF,square,continuous_noise,2,pilot verification,280,361,4.996320824135394,26.41441393687789,,old
+2,complex,Multi-RBF,square,continuous_noise,3,local spline,448,809,12.19757360277143,6.685248271427921,,old
+2,complex,Multi-RBF,square,continuous_noise,4,local spline,388,1197,23.32805681478035,7.485635745263257,,old
+2,complex,Multi-RBF,square,continuous_noise,5,local spline,404,1601,30.78317557824523,0.3409903517662753,,old
+2,complex,Multi-RBF,square,continuous_noise,6,local spline,872,2473,34.18009331754148,0.4355175493658895,,old
+2,complex,Multi-RBF,square,continuous_noise,7,local spline,32,2505,34.18009331754148,0.4414694572820901,,old
+2,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.996320824135394,,,new
+2,complex,Multi-RBF,square,low_noise_only,2,pilot verification,400,481,4.996320824135394,26.41441393687789,,new
+2,complex,Multi-RBF,square,low_noise_only,3,local spline,448,929,12.19757360277143,9.640555816152171,,new
+2,complex,Multi-RBF,square,low_noise_only,4,local spline,388,1317,23.32805681478035,3.723515572607966,,new
+2,complex,Multi-RBF,square,low_noise_only,5,local spline,404,1721,30.78317557824523,0.8830488440451922,,new
+2,complex,Multi-RBF,square,low_noise_only,6,local spline,872,2593,34.18009331754148,0.5104758347780242,,new
+2,complex,Multi-RBF,square,low_noise_only,7,local scattered cubic,1128,3721,33.57587073301949,0.104713497286182,,new
+2,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.996320824135394,,,old
+2,complex,Multi-RBF,square,low_noise_only,2,pilot verification,400,481,4.996320824135394,26.41441393687789,,old
+2,complex,Multi-RBF,square,low_noise_only,3,local spline,448,929,12.19757360277143,9.640555816152171,,old
+2,complex,Multi-RBF,square,low_noise_only,4,local spline,388,1317,23.32805681478035,3.723515572607966,,old
+2,complex,Multi-RBF,square,low_noise_only,5,local spline,404,1721,30.78317557824523,0.8830488440451922,,old
+2,complex,Multi-RBF,square,low_noise_only,6,local spline,872,2593,34.18009331754148,0.5104758347780242,,old
+2,complex,Multi-RBF,square,low_noise_only,7,local scattered cubic,1128,3721,33.57587073301949,0.104713497286182,,old
+2,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.996320824135394,,,new
+2,complex,Multi-RBF,square,stagewise,2,pilot verification,280,361,4.996320824135394,26.41441393687789,,new
+2,complex,Multi-RBF,square,stagewise,3,local spline,448,809,12.19757360277143,6.685248271427921,,new
+2,complex,Multi-RBF,square,stagewise,4,local spline,388,1197,23.32805681478035,7.485635745263257,,new
+2,complex,Multi-RBF,square,stagewise,5,local spline,404,1601,30.78317557824523,0.3409903517662753,,new
+2,complex,Multi-RBF,square,stagewise,6,local spline,872,2473,34.18009331754148,0.4355175493658895,,new
+2,complex,Multi-RBF,square,stagewise,7,local spline,32,2505,34.18009331754148,0.4414694572820901,,new
+2,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.996320824135394,,,old
+2,complex,Multi-RBF,square,stagewise,2,pilot verification,280,361,4.996320824135394,26.41441393687789,,old
+2,complex,Multi-RBF,square,stagewise,3,local spline,448,809,12.19757360277143,6.685248271427921,,old
+2,complex,Multi-RBF,square,stagewise,4,local spline,388,1197,23.32805681478035,7.485635745263257,,old
+2,complex,Multi-RBF,square,stagewise,5,local spline,404,1601,30.78317557824523,0.3409903517662753,,old
+2,complex,Multi-RBF,square,stagewise,6,local spline,872,2473,34.18009331754148,0.4355175493658895,,old
+2,complex,Multi-RBF,square,stagewise,7,local spline,32,2505,34.18009331754148,0.4414694572820901,,old
+2,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.65352668816915,,,new
+2,real,Multi-KNN,square,continuous_noise,2,pilot verification,366,447,5.65352668816915,15.54504138736231,,new
+2,real,Multi-KNN,square,continuous_noise,3,local spline,1632,2079,25.79179522712722,1.362910593619724,,new
+2,real,Multi-KNN,square,continuous_noise,4,local spline,377,2456,38.57781194410154,0.6160436293036129,,new
+2,real,Multi-KNN,square,continuous_noise,5,local spline,881,3337,42.17707104749368,0.1439731826900398,,new
+2,real,Multi-KNN,square,continuous_noise,6,local scattered cubic,1557,4894,42.77669154799595,0.03166625388892796,,new
+2,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.65352668816915,,,old
+2,real,Multi-KNN,square,continuous_noise,2,pilot verification,366,447,5.65352668816915,15.54504138736231,,old
+2,real,Multi-KNN,square,continuous_noise,3,local spline,1632,2079,25.79179522712722,1.362910593619724,,old
+2,real,Multi-KNN,square,continuous_noise,4,local spline,377,2456,38.57781194410154,0.6160436293036129,,old
+2,real,Multi-KNN,square,continuous_noise,5,local spline,881,3337,42.17707104749368,0.1439731826900398,,old
+2,real,Multi-KNN,square,continuous_noise,6,local scattered cubic,1557,4894,42.77669154799595,0.03166625388892796,,old
+2,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.65352668816915,,,new
+2,real,Multi-KNN,square,low_noise_only,2,pilot verification,494,575,5.65352668816915,15.54504138736231,,new
+2,real,Multi-KNN,square,low_noise_only,3,local spline,1632,2207,25.79179522712722,2.231782653248235,,new
+2,real,Multi-KNN,square,low_noise_only,4,local spline,377,2584,38.57781194410154,0.2594443388148976,,new
+2,real,Multi-KNN,square,low_noise_only,5,local spline,881,3465,42.17707104749368,0.1623939730776424,,new
+2,real,Multi-KNN,square,low_noise_only,6,local scattered cubic,1813,5278,42.77669154799595,0.02992253345333175,,new
+2,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.65352668816915,,,old
+2,real,Multi-KNN,square,low_noise_only,2,pilot verification,494,575,5.65352668816915,15.54504138736231,,old
+2,real,Multi-KNN,square,low_noise_only,3,local spline,1632,2207,25.79179522712722,2.231782653248235,,old
+2,real,Multi-KNN,square,low_noise_only,4,local spline,377,2584,38.57781194410154,0.2594443388148976,,old
+2,real,Multi-KNN,square,low_noise_only,5,local spline,881,3465,42.17707104749368,0.1623939730776424,,old
+2,real,Multi-KNN,square,low_noise_only,6,local scattered cubic,1813,5278,42.77669154799595,0.02992253345333175,,old
+2,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.65352668816915,,,new
+2,real,Multi-KNN,square,stagewise,2,pilot verification,366,447,5.65352668816915,15.54504138736231,,new
+2,real,Multi-KNN,square,stagewise,3,local spline,1632,2079,25.79179522712722,1.362910593619724,,new
+2,real,Multi-KNN,square,stagewise,4,local spline,377,2456,38.57781194410154,0.6160436293036129,,new
+2,real,Multi-KNN,square,stagewise,5,local spline,881,3337,42.17707104749368,0.1439731826900398,,new
+2,real,Multi-KNN,square,stagewise,6,local scattered cubic,1557,4894,42.77669154799595,0.03166625388892796,,new
+2,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.65352668816915,,,old
+2,real,Multi-KNN,square,stagewise,2,pilot verification,366,447,5.65352668816915,15.54504138736231,,old
+2,real,Multi-KNN,square,stagewise,3,local spline,1632,2079,25.79179522712722,1.362910593619724,,old
+2,real,Multi-KNN,square,stagewise,4,local spline,377,2456,38.57781194410154,0.6160436293036129,,old
+2,real,Multi-KNN,square,stagewise,5,local spline,881,3337,42.17707104749368,0.1439731826900398,,old
+2,real,Multi-KNN,square,stagewise,6,local scattered cubic,1557,4894,42.77669154799595,0.03166625388892796,,old
+2,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.65352668816915,,,new
+2,real,Multi-RBF,square,continuous_noise,2,pilot verification,366,447,5.65352668816915,15.40829423459106,,new
+2,real,Multi-RBF,square,continuous_noise,3,local spline,1632,2079,25.79179522712722,0.9644000475846813,,new
+2,real,Multi-RBF,square,continuous_noise,4,local spline,377,2456,38.57781194410154,0.4849886094777954,,new
+2,real,Multi-RBF,square,continuous_noise,5,local spline,881,3337,42.17707104749368,0.04330845726784983,,new
+2,real,Multi-RBF,square,continuous_noise,6,local scattered cubic,1557,4894,42.77669154799595,0.03208773054668296,,new
+2,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.65352668816915,,,old
+2,real,Multi-RBF,square,continuous_noise,2,pilot verification,366,447,5.65352668816915,15.40829423459106,,old
+2,real,Multi-RBF,square,continuous_noise,3,local spline,1632,2079,25.79179522712722,0.9644000475846813,,old
+2,real,Multi-RBF,square,continuous_noise,4,local spline,377,2456,38.57781194410154,0.4849886094777954,,old
+2,real,Multi-RBF,square,continuous_noise,5,local spline,881,3337,42.17707104749368,0.04330845726784983,,old
+2,real,Multi-RBF,square,continuous_noise,6,local scattered cubic,1557,4894,42.77669154799595,0.03208773054668296,,old
+2,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.65352668816915,,,new
+2,real,Multi-RBF,square,low_noise_only,2,pilot verification,494,575,5.65352668816915,15.40829423459106,,new
+2,real,Multi-RBF,square,low_noise_only,3,local spline,1632,2207,25.79179522712722,0.6164928130456776,,new
+2,real,Multi-RBF,square,low_noise_only,4,local spline,377,2584,38.57781194410154,0.2251687386353146,,new
+2,real,Multi-RBF,square,low_noise_only,5,local spline,881,3465,42.17707104749368,0.01206567471883499,,new
+2,real,Multi-RBF,square,low_noise_only,6,local scattered cubic,1813,5278,42.77669154799595,0.01293708007833704,,new
+2,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.65352668816915,,,old
+2,real,Multi-RBF,square,low_noise_only,2,pilot verification,494,575,5.65352668816915,15.40829423459106,,old
+2,real,Multi-RBF,square,low_noise_only,3,local spline,1632,2207,25.79179522712722,0.6164928130456776,,old
+2,real,Multi-RBF,square,low_noise_only,4,local spline,377,2584,38.57781194410154,0.2251687386353146,,old
+2,real,Multi-RBF,square,low_noise_only,5,local spline,881,3465,42.17707104749368,0.01206567471883499,,old
+2,real,Multi-RBF,square,low_noise_only,6,local scattered cubic,1813,5278,42.77669154799595,0.01293708007833704,,old
+2,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.65352668816915,,,new
+2,real,Multi-RBF,square,stagewise,2,pilot verification,366,447,5.65352668816915,15.40829423459106,,new
+2,real,Multi-RBF,square,stagewise,3,local spline,1632,2079,25.79179522712722,0.9644000475846813,,new
+2,real,Multi-RBF,square,stagewise,4,local spline,377,2456,38.57781194410154,0.4849886094777954,,new
+2,real,Multi-RBF,square,stagewise,5,local spline,881,3337,42.17707104749368,0.04330845726784983,,new
+2,real,Multi-RBF,square,stagewise,6,local scattered cubic,1557,4894,42.77669154799595,0.03208773054668296,,new
+2,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.65352668816915,,,old
+2,real,Multi-RBF,square,stagewise,2,pilot verification,366,447,5.65352668816915,15.40829423459106,,old
+2,real,Multi-RBF,square,stagewise,3,local spline,1632,2079,25.79179522712722,0.9644000475846813,,old
+2,real,Multi-RBF,square,stagewise,4,local spline,377,2456,38.57781194410154,0.4849886094777954,,old
+2,real,Multi-RBF,square,stagewise,5,local spline,881,3337,42.17707104749368,0.04330845726784983,,old
+2,real,Multi-RBF,square,stagewise,6,local scattered cubic,1557,4894,42.77669154799595,0.03208773054668296,,old
+3,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.827009398635128,,,new
+3,complex,Multi-KNN,square,continuous_noise,2,pilot verification,312,393,5.827009398635128,78.31208172721541,,new
+3,complex,Multi-KNN,square,continuous_noise,3,cross spline 5,4874,5267,36.66306679182372,0.08584953212624265,,new
+3,complex,Multi-KNN,square,continuous_noise,4,cross spline 5,32,5299,36.66306679182372,0.1094474042464828,,new
+3,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.827009398635128,,,old
+3,complex,Multi-KNN,square,continuous_noise,2,pilot verification,312,393,5.827009398635128,78.31208172721541,,old
+3,complex,Multi-KNN,square,continuous_noise,3,cross spline 5,4874,5267,36.66306679182372,0.08584953212624265,,old
+3,complex,Multi-KNN,square,continuous_noise,4,cross spline 5,32,5299,36.66306679182372,0.1094474042464828,,old
+3,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.827009398635128,,,new
+3,complex,Multi-KNN,square,low_noise_only,2,pilot verification,432,513,5.827009398635128,78.31208172721541,,new
+3,complex,Multi-KNN,square,low_noise_only,3,cross spline 9,4868,5381,36.85324329379009,0.06002137256792756,,new
+3,complex,Multi-KNN,square,low_noise_only,4,cross spline 9,200,5581,36.85324329379009,0.05375869116651784,,new
+3,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.827009398635128,,,old
+3,complex,Multi-KNN,square,low_noise_only,2,pilot verification,432,513,5.827009398635128,78.31208172721541,,old
+3,complex,Multi-KNN,square,low_noise_only,3,cross spline 9,4868,5381,36.85324329379009,0.06002137256792756,,old
+3,complex,Multi-KNN,square,low_noise_only,4,cross spline 9,200,5581,36.85324329379009,0.05375869116651784,,old
+3,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.827009398635128,,,new
+3,complex,Multi-KNN,square,stagewise,2,pilot verification,312,393,5.827009398635128,78.31208172721541,,new
+3,complex,Multi-KNN,square,stagewise,3,cross spline 5,4874,5267,36.66306679182372,0.08584953212624265,,new
+3,complex,Multi-KNN,square,stagewise,4,cross spline 5,32,5299,36.66306679182372,0.1094474042464828,,new
+3,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.827009398635128,,,old
+3,complex,Multi-KNN,square,stagewise,2,pilot verification,312,393,5.827009398635128,78.31208172721541,,old
+3,complex,Multi-KNN,square,stagewise,3,cross spline 5,4874,5267,36.66306679182372,0.08584953212624265,,old
+3,complex,Multi-KNN,square,stagewise,4,cross spline 5,32,5299,36.66306679182372,0.1094474042464828,,old
+3,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.827009398635128,,,new
+3,complex,Multi-RBF,square,continuous_noise,2,pilot verification,312,393,5.827009398635128,78.45206442371453,,new
+3,complex,Multi-RBF,square,continuous_noise,3,cross spline 5,4874,5267,36.66306679182372,0.222953133300602,,new
+3,complex,Multi-RBF,square,continuous_noise,4,cross spline 5,32,5299,36.66306679182372,0.1338252223125855,,new
+3,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.827009398635128,,,old
+3,complex,Multi-RBF,square,continuous_noise,2,pilot verification,312,393,5.827009398635128,78.45206442371453,,old
+3,complex,Multi-RBF,square,continuous_noise,3,cross spline 5,4874,5267,36.66306679182372,0.222953133300602,,old
+3,complex,Multi-RBF,square,continuous_noise,4,cross spline 5,32,5299,36.66306679182372,0.1338252223125855,,old
+3,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.827009398635128,,,new
+3,complex,Multi-RBF,square,low_noise_only,2,pilot verification,432,513,5.827009398635128,78.45206442371453,,new
+3,complex,Multi-RBF,square,low_noise_only,3,cross spline 9,4868,5381,36.85324329379009,0.1613468080902576,,new
+3,complex,Multi-RBF,square,low_noise_only,4,cross spline 9,200,5581,36.85324329379009,0.1271669813486553,,new
+3,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.827009398635128,,,old
+3,complex,Multi-RBF,square,low_noise_only,2,pilot verification,432,513,5.827009398635128,78.45206442371453,,old
+3,complex,Multi-RBF,square,low_noise_only,3,cross spline 9,4868,5381,36.85324329379009,0.1613468080902576,,old
+3,complex,Multi-RBF,square,low_noise_only,4,cross spline 9,200,5581,36.85324329379009,0.1271669813486553,,old
+3,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.827009398635128,,,new
+3,complex,Multi-RBF,square,stagewise,2,pilot verification,312,393,5.827009398635128,78.45206442371453,,new
+3,complex,Multi-RBF,square,stagewise,3,cross spline 5,4874,5267,36.66306679182372,0.222953133300602,,new
+3,complex,Multi-RBF,square,stagewise,4,cross spline 5,32,5299,36.66306679182372,0.1338252223125855,,new
+3,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.827009398635128,,,old
+3,complex,Multi-RBF,square,stagewise,2,pilot verification,312,393,5.827009398635128,78.45206442371453,,old
+3,complex,Multi-RBF,square,stagewise,3,cross spline 5,4874,5267,36.66306679182372,0.222953133300602,,old
+3,complex,Multi-RBF,square,stagewise,4,cross spline 5,32,5299,36.66306679182372,0.1338252223125855,,old
+3,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.82362657839449,,,new
+3,real,Multi-KNN,square,continuous_noise,2,pilot verification,186,267,5.82362657839449,44.727698145999,,new
+3,real,Multi-KNN,square,continuous_noise,3,cross spline 7,2655,2922,19.3920952662856,1.682446441705555e-05,,new
+3,real,Multi-KNN,square,continuous_noise,4,cross spline 7,32,2954,19.3920952662856,2.703905007893259e-05,,new
+3,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.82362657839449,,,old
+3,real,Multi-KNN,square,continuous_noise,2,pilot verification,186,267,5.82362657839449,44.727698145999,,old
+3,real,Multi-KNN,square,continuous_noise,3,cross spline 7,2655,2922,19.3920952662856,1.682446441705555e-05,,old
+3,real,Multi-KNN,square,continuous_noise,4,cross spline 7,32,2954,19.3920952662856,2.703905007893259e-05,,old
+3,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.82362657839449,,,new
+3,real,Multi-KNN,square,low_noise_only,2,pilot verification,314,395,5.82362657839449,44.727698145999,,new
+3,real,Multi-KNN,square,low_noise_only,3,cross spline 7,2655,3050,19.3920952662856,3.814075866671544e-05,,new
+3,real,Multi-KNN,square,low_noise_only,4,cross spline 7,200,3250,19.3920952662856,2.95538306542309e-05,,new
+3,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.82362657839449,,,old
+3,real,Multi-KNN,square,low_noise_only,2,pilot verification,314,395,5.82362657839449,44.727698145999,,old
+3,real,Multi-KNN,square,low_noise_only,3,cross spline 7,2655,3050,19.3920952662856,3.814075866671544e-05,,old
+3,real,Multi-KNN,square,low_noise_only,4,cross spline 7,200,3250,19.3920952662856,2.95538306542309e-05,,old
+3,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.82362657839449,,,new
+3,real,Multi-KNN,square,stagewise,2,pilot verification,186,267,5.82362657839449,44.727698145999,,new
+3,real,Multi-KNN,square,stagewise,3,cross spline 7,2655,2922,19.3920952662856,1.682446441705555e-05,,new
+3,real,Multi-KNN,square,stagewise,4,cross spline 7,32,2954,19.3920952662856,2.703905007893259e-05,,new
+3,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.82362657839449,,,old
+3,real,Multi-KNN,square,stagewise,2,pilot verification,186,267,5.82362657839449,44.727698145999,,old
+3,real,Multi-KNN,square,stagewise,3,cross spline 7,2655,2922,19.3920952662856,1.682446441705555e-05,,old
+3,real,Multi-KNN,square,stagewise,4,cross spline 7,32,2954,19.3920952662856,2.703905007893259e-05,,old
+3,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.82362657839449,,,new
+3,real,Multi-RBF,square,continuous_noise,2,pilot verification,186,267,5.82362657839449,43.55579144239324,,new
+3,real,Multi-RBF,square,continuous_noise,3,cross spline 7,2655,2922,19.3920952662856,2.69899078004217e-05,,new
+3,real,Multi-RBF,square,continuous_noise,4,cross spline 7,32,2954,19.3920952662856,1.5452722671215e-05,,new
+3,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.82362657839449,,,old
+3,real,Multi-RBF,square,continuous_noise,2,pilot verification,186,267,5.82362657839449,43.55579144239324,,old
+3,real,Multi-RBF,square,continuous_noise,3,cross spline 7,2655,2922,19.3920952662856,2.69899078004217e-05,,old
+3,real,Multi-RBF,square,continuous_noise,4,cross spline 7,32,2954,19.3920952662856,1.5452722671215e-05,,old
+3,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.82362657839449,,,new
+3,real,Multi-RBF,square,low_noise_only,2,pilot verification,314,395,5.82362657839449,43.55579144239324,,new
+3,real,Multi-RBF,square,low_noise_only,3,cross spline 7,2655,3050,19.3920952662856,1.645866083324523e-05,,new
+3,real,Multi-RBF,square,low_noise_only,4,cross spline 7,200,3250,19.3920952662856,2.289760380816236e-05,,new
+3,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.82362657839449,,,old
+3,real,Multi-RBF,square,low_noise_only,2,pilot verification,314,395,5.82362657839449,43.55579144239324,,old
+3,real,Multi-RBF,square,low_noise_only,3,cross spline 7,2655,3050,19.3920952662856,1.645866083324523e-05,,old
+3,real,Multi-RBF,square,low_noise_only,4,cross spline 7,200,3250,19.3920952662856,2.289760380816236e-05,,old
+3,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.82362657839449,,,new
+3,real,Multi-RBF,square,stagewise,2,pilot verification,186,267,5.82362657839449,43.55579144239324,,new
+3,real,Multi-RBF,square,stagewise,3,cross spline 7,2655,2922,19.3920952662856,2.69899078004217e-05,,new
+3,real,Multi-RBF,square,stagewise,4,cross spline 7,32,2954,19.3920952662856,1.5452722671215e-05,,new
+3,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.82362657839449,,,old
+3,real,Multi-RBF,square,stagewise,2,pilot verification,186,267,5.82362657839449,43.55579144239324,,old
+3,real,Multi-RBF,square,stagewise,3,cross spline 7,2655,2922,19.3920952662856,2.69899078004217e-05,,old
+3,real,Multi-RBF,square,stagewise,4,cross spline 7,32,2954,19.3920952662856,1.5452722671215e-05,,old
+4,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.583699449552086,,,new
+4,complex,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,3.583699449552086,2.693353566994611,,new
+4,complex,Multi-KNN,square,continuous_noise,3,cross spline 5,895,1036,4.098117106674523,0.01278817562009391,,new
+4,complex,Multi-KNN,square,continuous_noise,4,cross spline 5,16,1052,4.098117106674523,0.03810387227469126,,new
+4,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.583699449552086,,,old
+4,complex,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,3.583699449552086,2.69335356699461,,old
+4,complex,Multi-KNN,square,continuous_noise,3,cross spline 5,895,1036,4.098117106674523,0.01278817561805016,,old
+4,complex,Multi-KNN,square,continuous_noise,4,cross spline 5,16,1052,4.098117106674523,0.03810387227465337,,old
+4,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.583699449552086,,,new
+4,complex,Multi-KNN,square,low_noise_only,2,pilot verification,164,245,3.583699449552086,2.693353566994611,,new
+4,complex,Multi-KNN,square,low_noise_only,3,cross spline 7,875,1120,4.098117106674523,0.02934831403928486,,new
+4,complex,Multi-KNN,square,low_noise_only,4,cross spline 7,184,1304,4.098117106674523,0.02024960569822669,,new
+4,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.583699449552086,,,old
+4,complex,Multi-KNN,square,low_noise_only,2,pilot verification,164,245,3.583699449552086,2.69335356699461,,old
+4,complex,Multi-KNN,square,low_noise_only,3,cross spline 7,875,1120,4.098117106674523,0.0293483140392855,,old
+4,complex,Multi-KNN,square,low_noise_only,4,cross spline 7,184,1304,4.098117106674523,0.02024960569822663,,old
+4,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.583699449552086,,,new
+4,complex,Multi-KNN,square,stagewise,2,pilot verification,60,141,3.583699449552086,2.693353566994611,,new
+4,complex,Multi-KNN,square,stagewise,3,cross spline 5,895,1036,4.098117106674523,0.01278817562009392,,new
+4,complex,Multi-KNN,square,stagewise,4,cross spline 5,16,1052,4.098117106674523,0.03810387227469165,,new
+4,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.583699449552086,,,old
+4,complex,Multi-KNN,square,stagewise,2,pilot verification,60,141,3.583699449552086,2.693353566994611,,old
+4,complex,Multi-KNN,square,stagewise,3,cross spline 5,895,1036,4.098117106674523,0.01278817562198961,,old
+4,complex,Multi-KNN,square,stagewise,4,cross spline 5,16,1052,4.098117106674523,0.03810387227401351,,old
+4,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.583699449552086,,,new
+4,complex,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,3.583699449552086,2.363013462355589,,new
+4,complex,Multi-RBF,square,continuous_noise,3,cross spline 5,896,1037,4.098117106674523,0.01026390079526645,,new
+4,complex,Multi-RBF,square,continuous_noise,4,cross spline 5,16,1053,4.098117106674523,0.004720354236842024,,new
+4,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.583699449552086,,,old
+4,complex,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,3.583699449552086,2.36301346235559,,old
+4,complex,Multi-RBF,square,continuous_noise,3,cross spline 5,896,1037,4.098117106674523,0.01026390079526824,,old
+4,complex,Multi-RBF,square,continuous_noise,4,cross spline 5,16,1053,4.098117106674523,0.00472035423686201,,old
+4,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.583699449552086,,,new
+4,complex,Multi-RBF,square,low_noise_only,2,pilot verification,164,245,3.583699449552086,2.363013462355589,,new
+4,complex,Multi-RBF,square,low_noise_only,3,cross spline 7,876,1121,4.098117106674523,0.007951197017093842,,new
+4,complex,Multi-RBF,square,low_noise_only,4,cross spline 7,184,1305,4.098117106674523,0.04191504567953396,,new
+4,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.583699449552086,,,old
+4,complex,Multi-RBF,square,low_noise_only,2,pilot verification,164,245,3.583699449552086,2.363013462355589,,old
+4,complex,Multi-RBF,square,low_noise_only,3,cross spline 7,876,1121,4.098117106674523,0.007951197017093842,,old
+4,complex,Multi-RBF,square,low_noise_only,4,cross spline 7,184,1305,4.098117106674523,0.04191504567953618,,old
+4,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.583699449552086,,,new
+4,complex,Multi-RBF,square,stagewise,2,pilot verification,60,141,3.583699449552086,2.363013462355589,,new
+4,complex,Multi-RBF,square,stagewise,3,cross spline 5,896,1037,4.098117106674523,0.01026390079526824,,new
+4,complex,Multi-RBF,square,stagewise,4,cross spline 5,16,1053,4.098117106674523,0.004720354236862653,,new
+4,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.583699449552086,,,old
+4,complex,Multi-RBF,square,stagewise,2,pilot verification,60,141,3.583699449552086,2.363013462355591,,old
+4,complex,Multi-RBF,square,stagewise,3,cross spline 5,896,1037,4.098117106674523,0.01026390079526605,,old
+4,complex,Multi-RBF,square,stagewise,4,cross spline 5,16,1053,4.098117106674523,0.004720354236841953,,old
+4,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.596757247962857,,,new
+4,real,Multi-KNN,square,continuous_noise,2,pilot verification,104,185,3.596757247962857,7.770281577110219,,new
+4,real,Multi-KNN,square,continuous_noise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001070965049610714,,new
+4,real,Multi-KNN,square,continuous_noise,4,cross spline 13 power,32,2201,10.1731657612656,0.0003742632623887108,,new
+4,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.596757247962857,,,old
+4,real,Multi-KNN,square,continuous_noise,2,pilot verification,104,185,3.596757247962857,7.770281577110219,,old
+4,real,Multi-KNN,square,continuous_noise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001070965049610714,,old
+4,real,Multi-KNN,square,continuous_noise,4,cross spline 13 power,32,2201,10.1731657612656,0.0003742632623887108,,old
+4,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.596757247962857,,,new
+4,real,Multi-KNN,square,low_noise_only,2,pilot verification,236,317,3.596757247962857,7.770281577110219,,new
+4,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,1984,2301,10.1731657612656,0.0002262765871519305,,new
+4,real,Multi-KNN,square,low_noise_only,4,cross spline 13 power,200,2501,10.1731657612656,0.0006280951117785371,,new
+4,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.596757247962857,,,old
+4,real,Multi-KNN,square,low_noise_only,2,pilot verification,236,317,3.596757247962857,7.770281577110219,,old
+4,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,1984,2301,10.1731657612656,0.0002262765871591941,,old
+4,real,Multi-KNN,square,low_noise_only,4,cross spline 13 power,200,2501,10.1731657612656,0.000628095111779214,,old
+4,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.596757247962857,,,new
+4,real,Multi-KNN,square,stagewise,2,pilot verification,104,185,3.596757247962857,7.770281577110219,,new
+4,real,Multi-KNN,square,stagewise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001070965049610714,,new
+4,real,Multi-KNN,square,stagewise,4,cross spline 13 power,32,2201,10.1731657612656,0.0003742632623887108,,new
+4,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.596757247962857,,,old
+4,real,Multi-KNN,square,stagewise,2,pilot verification,104,185,3.596757247962857,7.770281577110219,,old
+4,real,Multi-KNN,square,stagewise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001070965049610589,,old
+4,real,Multi-KNN,square,stagewise,4,cross spline 13 power,32,2201,10.1731657612656,0.0003742632623887108,,old
+4,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.596757247962857,,,new
+4,real,Multi-RBF,square,continuous_noise,2,pilot verification,104,185,3.596757247962857,7.758155911640721,,new
+4,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001042889920713415,,new
+4,real,Multi-RBF,square,continuous_noise,4,cross spline 13 power,32,2201,10.1731657612656,0.001049696226939618,,new
+4,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.596757247962857,,,old
+4,real,Multi-RBF,square,continuous_noise,2,pilot verification,104,185,3.596757247962857,7.758155911640721,,old
+4,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001042889920713415,,old
+4,real,Multi-RBF,square,continuous_noise,4,cross spline 13 power,32,2201,10.1731657612656,0.001049696226939618,,old
+4,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.596757247962857,,,new
+4,real,Multi-RBF,square,low_noise_only,2,pilot verification,236,317,3.596757247962857,7.758155911640721,,new
+4,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,1984,2301,10.1731657612656,0.0008059448655419505,,new
+4,real,Multi-RBF,square,low_noise_only,4,cross spline 13 power,200,2501,10.1731657612656,0.0005851239643347248,,new
+4,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.596757247962857,,,old
+4,real,Multi-RBF,square,low_noise_only,2,pilot verification,236,317,3.596757247962857,7.758155911640721,,old
+4,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,1984,2301,10.1731657612656,0.0008059448655493643,,old
+4,real,Multi-RBF,square,low_noise_only,4,cross spline 13 power,200,2501,10.1731657612656,0.0005851239643339938,,old
+4,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.596757247962857,,,new
+4,real,Multi-RBF,square,stagewise,2,pilot verification,104,185,3.596757247962857,7.758155911640721,,new
+4,real,Multi-RBF,square,stagewise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001042889920713415,,new
+4,real,Multi-RBF,square,stagewise,4,cross spline 13 power,32,2201,10.1731657612656,0.001049696226939048,,new
+4,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.596757247962857,,,old
+4,real,Multi-RBF,square,stagewise,2,pilot verification,104,185,3.596757247962857,7.758155911640721,,old
+4,real,Multi-RBF,square,stagewise,3,cross spline 13 power,1984,2169,10.1731657612656,0.001042889920713415,,old
+4,real,Multi-RBF,square,stagewise,4,cross spline 13 power,32,2201,10.1731657612656,0.001049696226939048,,old
+5,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.464192551882351,,,new
+5,complex,Multi-KNN,square,continuous_noise,2,pilot verification,136,217,4.464192551882351,15.00671311500056,,new
+5,complex,Multi-KNN,square,continuous_noise,3,local spline,1624,1841,13.39257765564705,1.438742863620311,,new
+5,complex,Multi-KNN,square,continuous_noise,4,local spline,511,2352,13.90364868876994,0.09874214980749069,,new
+5,complex,Multi-KNN,square,continuous_noise,5,local spline,512,2864,14.01073870756914,0.04991302151163672,,new
+5,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.464192551882351,,,old
+5,complex,Multi-KNN,square,continuous_noise,2,pilot verification,136,217,4.464192551882351,15.00671311500056,,old
+5,complex,Multi-KNN,square,continuous_noise,3,local spline,1624,1841,13.39257765564705,1.438742863620311,,old
+5,complex,Multi-KNN,square,continuous_noise,4,local spline,511,2352,13.90364868876994,0.09874214980749069,,old
+5,complex,Multi-KNN,square,continuous_noise,5,local spline,512,2864,14.01073870756914,0.04991302151163672,,old
+5,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.464192551882351,,,new
+5,complex,Multi-KNN,square,low_noise_only,2,pilot verification,248,329,4.464192551882351,15.00671311500056,,new
+5,complex,Multi-KNN,square,low_noise_only,3,local spline,1624,1953,13.39257765564705,4.290563455416137,,new
+5,complex,Multi-KNN,square,low_noise_only,4,local spline,511,2464,13.90364868876994,0.03248812516263098,,new
+5,complex,Multi-KNN,square,low_noise_only,5,local spline,769,3233,14.01073870756914,0.03307773206616542,,new
+5,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.464192551882351,,,old
+5,complex,Multi-KNN,square,low_noise_only,2,pilot verification,248,329,4.464192551882351,15.00671311500056,,old
+5,complex,Multi-KNN,square,low_noise_only,3,local spline,1624,1953,13.39257765564705,4.290563455416137,,old
+5,complex,Multi-KNN,square,low_noise_only,4,local spline,511,2464,13.90364868876994,0.03248812516263098,,old
+5,complex,Multi-KNN,square,low_noise_only,5,local spline,769,3233,14.01073870756914,0.03307773206616542,,old
+5,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.464192551882351,,,new
+5,complex,Multi-KNN,square,stagewise,2,pilot verification,136,217,4.464192551882351,15.00671311500056,,new
+5,complex,Multi-KNN,square,stagewise,3,local spline,1624,1841,13.39257765564705,1.438742863620311,,new
+5,complex,Multi-KNN,square,stagewise,4,local spline,511,2352,13.90364868876994,0.09874214980749069,,new
+5,complex,Multi-KNN,square,stagewise,5,local spline,512,2864,14.01073870756914,0.04991302151163672,,new
+5,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.464192551882351,,,old
+5,complex,Multi-KNN,square,stagewise,2,pilot verification,136,217,4.464192551882351,15.00671311500056,,old
+5,complex,Multi-KNN,square,stagewise,3,local spline,1624,1841,13.39257765564705,1.438742863620311,,old
+5,complex,Multi-KNN,square,stagewise,4,local spline,511,2352,13.90364868876994,0.09874214980749069,,old
+5,complex,Multi-KNN,square,stagewise,5,local spline,512,2864,14.01073870756914,0.04991302151163672,,old
+5,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.464192551882351,,,new
+5,complex,Multi-RBF,square,continuous_noise,2,pilot verification,136,217,4.464192551882351,14.94814817065444,,new
+5,complex,Multi-RBF,square,continuous_noise,3,local spline,1624,1841,13.39257765564705,1.367111985954227,,new
+5,complex,Multi-RBF,square,continuous_noise,4,local spline,510,2351,13.90364868876994,0.01527507345849456,,new
+5,complex,Multi-RBF,square,continuous_noise,5,local spline,513,2864,14.01073870756914,0.05449664877042509,,new
+5,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.464192551882351,,,old
+5,complex,Multi-RBF,square,continuous_noise,2,pilot verification,136,217,4.464192551882351,14.94814817065444,,old
+5,complex,Multi-RBF,square,continuous_noise,3,local spline,1624,1841,13.39257765564705,1.367111985954227,,old
+5,complex,Multi-RBF,square,continuous_noise,4,local spline,510,2351,13.90364868876994,0.01527507345849456,,old
+5,complex,Multi-RBF,square,continuous_noise,5,local spline,513,2864,14.01073870756914,0.05449664877042509,,old
+5,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.464192551882351,,,new
+5,complex,Multi-RBF,square,low_noise_only,2,pilot verification,248,329,4.464192551882351,14.94814817065444,,new
+5,complex,Multi-RBF,square,low_noise_only,3,local spline,1624,1953,13.39257765564705,4.290564540027969,,new
+5,complex,Multi-RBF,square,low_noise_only,4,local spline,511,2464,13.90364868876994,0.04795025174579244,,new
+5,complex,Multi-RBF,square,low_noise_only,5,local spline,768,3232,14.01073870756914,0.06416217754132721,,new
+5,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.464192551882351,,,old
+5,complex,Multi-RBF,square,low_noise_only,2,pilot verification,248,329,4.464192551882351,14.94814817065444,,old
+5,complex,Multi-RBF,square,low_noise_only,3,local spline,1624,1953,13.39257765564705,4.290564540027969,,old
+5,complex,Multi-RBF,square,low_noise_only,4,local spline,511,2464,13.90364868876994,0.04795025174579244,,old
+5,complex,Multi-RBF,square,low_noise_only,5,local spline,768,3232,14.01073870756914,0.06416217754132721,,old
+5,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.464192551882351,,,new
+5,complex,Multi-RBF,square,stagewise,2,pilot verification,136,217,4.464192551882351,14.94814817065444,,new
+5,complex,Multi-RBF,square,stagewise,3,local spline,1624,1841,13.39257765564705,1.367111985954227,,new
+5,complex,Multi-RBF,square,stagewise,4,local spline,510,2351,13.90364868876994,0.01527507345849456,,new
+5,complex,Multi-RBF,square,stagewise,5,local spline,513,2864,14.01073870756914,0.05449664877042509,,new
+5,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.464192551882351,,,old
+5,complex,Multi-RBF,square,stagewise,2,pilot verification,136,217,4.464192551882351,14.94814817065444,,old
+5,complex,Multi-RBF,square,stagewise,3,local spline,1624,1841,13.39257765564705,1.367111985954227,,old
+5,complex,Multi-RBF,square,stagewise,4,local spline,510,2351,13.90364868876994,0.01527507345849456,,old
+5,complex,Multi-RBF,square,stagewise,5,local spline,513,2864,14.01073870756914,0.05449664877042509,,old
+5,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.990974729241877,,,new
+5,real,Multi-KNN,square,continuous_noise,2,pilot verification,120,201,4.990974729241877,7.00919450774205,,new
+5,real,Multi-KNN,square,continuous_noise,3,local spline,1632,1833,13.12920465739196,0.1640824945025839,,new
+5,real,Multi-KNN,square,continuous_noise,4,local spline,205,2038,13.57691911792545,0.6417268362224516,,new
+5,real,Multi-KNN,square,continuous_noise,5,local spline,205,2243,13.86736737575043,0.1177864616535089,,new
+5,real,Multi-KNN,square,continuous_noise,6,local scattered cubic,205,2448,13.86736737575043,0.05240345688437302,,new
+5,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.990974729241877,,,old
+5,real,Multi-KNN,square,continuous_noise,2,pilot verification,120,201,4.990974729241877,7.00919450774205,,old
+5,real,Multi-KNN,square,continuous_noise,3,local spline,1632,1833,13.12920465739196,0.1640824945025839,,old
+5,real,Multi-KNN,square,continuous_noise,4,local spline,205,2038,13.57691911792545,0.6417268362224516,,old
+5,real,Multi-KNN,square,continuous_noise,5,local spline,205,2243,13.86736737575043,0.1177864616535089,,old
+5,real,Multi-KNN,square,continuous_noise,6,local scattered cubic,205,2448,13.86736737575043,0.05240345688437302,,old
+5,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.990974729241877,,,new
+5,real,Multi-KNN,square,low_noise_only,2,pilot verification,252,333,4.990974729241877,7.00919450774205,,new
+5,real,Multi-KNN,square,low_noise_only,3,local spline,1632,1965,13.12920465739196,2.328244881028147,,new
+5,real,Multi-KNN,square,low_noise_only,4,local spline,205,2170,13.57691911792545,2.100865230279076,,new
+5,real,Multi-KNN,square,low_noise_only,5,local spline,205,2375,13.86736737575043,0.02148845842367013,,new
+5,real,Multi-KNN,square,low_noise_only,6,local scattered cubic,461,2836,13.86736737575043,0.06834852443972197,,new
+5,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.990974729241877,,,old
+5,real,Multi-KNN,square,low_noise_only,2,pilot verification,252,333,4.990974729241877,7.00919450774205,,old
+5,real,Multi-KNN,square,low_noise_only,3,local spline,1632,1965,13.12920465739196,2.328244881028147,,old
+5,real,Multi-KNN,square,low_noise_only,4,local spline,205,2170,13.57691911792545,2.100865230279076,,old
+5,real,Multi-KNN,square,low_noise_only,5,local spline,205,2375,13.86736737575043,0.02148845842367013,,old
+5,real,Multi-KNN,square,low_noise_only,6,local scattered cubic,461,2836,13.86736737575043,0.06834852443972197,,old
+5,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.990974729241877,,,new
+5,real,Multi-KNN,square,stagewise,2,pilot verification,120,201,4.990974729241877,7.00919450774205,,new
+5,real,Multi-KNN,square,stagewise,3,local spline,1632,1833,13.12920465739196,0.1640824945025839,,new
+5,real,Multi-KNN,square,stagewise,4,local spline,205,2038,13.57691911792545,0.6417268362224516,,new
+5,real,Multi-KNN,square,stagewise,5,local spline,205,2243,13.86736737575043,0.1177864616535089,,new
+5,real,Multi-KNN,square,stagewise,6,local scattered cubic,205,2448,13.86736737575043,0.05240345688437302,,new
+5,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.990974729241877,,,old
+5,real,Multi-KNN,square,stagewise,2,pilot verification,120,201,4.990974729241877,7.00919450774205,,old
+5,real,Multi-KNN,square,stagewise,3,local spline,1632,1833,13.12920465739196,0.1640824945025839,,old
+5,real,Multi-KNN,square,stagewise,4,local spline,205,2038,13.57691911792545,0.6417268362224516,,old
+5,real,Multi-KNN,square,stagewise,5,local spline,205,2243,13.86736737575043,0.1177864616535089,,old
+5,real,Multi-KNN,square,stagewise,6,local scattered cubic,205,2448,13.86736737575043,0.05240345688437302,,old
+5,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.990974729241877,,,new
+5,real,Multi-RBF,square,continuous_noise,2,pilot verification,120,201,4.990974729241877,6.630349579597813,,new
+5,real,Multi-RBF,square,continuous_noise,3,local spline,1632,1833,13.12920465739196,0.03529884339126641,,new
+5,real,Multi-RBF,square,continuous_noise,4,local spline,205,2038,13.57691911792545,0.1295695261717734,,new
+5,real,Multi-RBF,square,continuous_noise,5,local spline,205,2243,13.86736737575043,0.1551634973408128,,new
+5,real,Multi-RBF,square,continuous_noise,6,local scattered cubic,205,2448,13.86736737575043,0.02677725631173638,,new
+5,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.990974729241877,,,old
+5,real,Multi-RBF,square,continuous_noise,2,pilot verification,120,201,4.990974729241877,6.630349579597813,,old
+5,real,Multi-RBF,square,continuous_noise,3,local spline,1632,1833,13.12920465739196,0.03529884339126641,,old
+5,real,Multi-RBF,square,continuous_noise,4,local spline,205,2038,13.57691911792545,0.1295695261717734,,old
+5,real,Multi-RBF,square,continuous_noise,5,local spline,205,2243,13.86736737575043,0.1551634973408128,,old
+5,real,Multi-RBF,square,continuous_noise,6,local scattered cubic,205,2448,13.86736737575043,0.02677725631173638,,old
+5,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.990974729241877,,,new
+5,real,Multi-RBF,square,low_noise_only,2,pilot verification,252,333,4.990974729241877,6.630349579597813,,new
+5,real,Multi-RBF,square,low_noise_only,3,local spline,1632,1965,13.12920465739196,0.1762229525707997,,new
+5,real,Multi-RBF,square,low_noise_only,4,local spline,205,2170,13.57691911792545,0.4064718803513535,,new
+5,real,Multi-RBF,square,low_noise_only,5,local spline,205,2375,13.86736737575043,0.03539721558539675,,new
+5,real,Multi-RBF,square,low_noise_only,6,local scattered cubic,461,2836,13.86736737575043,0.03222805237287492,,new
+5,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.990974729241877,,,old
+5,real,Multi-RBF,square,low_noise_only,2,pilot verification,252,333,4.990974729241877,6.630349579597813,,old
+5,real,Multi-RBF,square,low_noise_only,3,local spline,1632,1965,13.12920465739196,0.1762229525707997,,old
+5,real,Multi-RBF,square,low_noise_only,4,local spline,205,2170,13.57691911792545,0.4064718803513535,,old
+5,real,Multi-RBF,square,low_noise_only,5,local spline,205,2375,13.86736737575043,0.03539721558539675,,old
+5,real,Multi-RBF,square,low_noise_only,6,local scattered cubic,461,2836,13.86736737575043,0.03222805237287492,,old
+5,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.990974729241877,,,new
+5,real,Multi-RBF,square,stagewise,2,pilot verification,120,201,4.990974729241877,6.630349579597813,,new
+5,real,Multi-RBF,square,stagewise,3,local spline,1632,1833,13.12920465739196,0.03529884339126641,,new
+5,real,Multi-RBF,square,stagewise,4,local spline,205,2038,13.57691911792545,0.1295695261717734,,new
+5,real,Multi-RBF,square,stagewise,5,local spline,205,2243,13.86736737575043,0.1551634973408128,,new
+5,real,Multi-RBF,square,stagewise,6,local scattered cubic,205,2448,13.86736737575043,0.02677725631173638,,new
+5,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.990974729241877,,,old
+5,real,Multi-RBF,square,stagewise,2,pilot verification,120,201,4.990974729241877,6.630349579597813,,old
+5,real,Multi-RBF,square,stagewise,3,local spline,1632,1833,13.12920465739196,0.03529884339126641,,old
+5,real,Multi-RBF,square,stagewise,4,local spline,205,2038,13.57691911792545,0.1295695261717734,,old
+5,real,Multi-RBF,square,stagewise,5,local spline,205,2243,13.86736737575043,0.1551634973408128,,old
+5,real,Multi-RBF,square,stagewise,6,local scattered cubic,205,2448,13.86736737575043,0.02677725631173638,,old
+6,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.979166666666667,,,new
+6,complex,Multi-KNN,square,continuous_noise,2,pilot verification,90,171,4.979166666666667,15.99382013788985,,new
+6,complex,Multi-KNN,square,continuous_noise,3,cross spline 9,422,593,5.975,0.1471449673986353,,new
+6,complex,Multi-KNN,square,continuous_noise,4,cross spline 9,32,625,5.975,0.2033781461760281,,new
+6,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.979166666666667,,,old
+6,complex,Multi-KNN,square,continuous_noise,2,pilot verification,90,171,4.979166666666667,15.99382013788985,,old
+6,complex,Multi-KNN,square,continuous_noise,3,cross spline 9,422,593,5.975,0.1471449673986353,,old
+6,complex,Multi-KNN,square,continuous_noise,4,cross spline 9,32,625,5.975,0.2033781461760281,,old
+6,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.979166666666667,,,new
+6,complex,Multi-KNN,square,low_noise_only,2,pilot verification,218,299,4.979166666666667,15.99382013788985,,new
+6,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,766,1065,5.975,5.839716617419126e-05,,new
+6,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1265,5.975,6.551822509441093e-05,,new
+6,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.979166666666667,,,old
+6,complex,Multi-KNN,square,low_noise_only,2,pilot verification,218,299,4.979166666666667,15.99382013788985,,old
+6,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,766,1065,5.975,5.839716617419126e-05,,old
+6,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1265,5.975,6.551822509441093e-05,,old
+6,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.979166666666667,,,new
+6,complex,Multi-KNN,square,stagewise,2,pilot verification,90,171,4.979166666666667,15.99382013788985,,new
+6,complex,Multi-KNN,square,stagewise,3,cross spline 9,422,593,5.975,0.1471449673986353,,new
+6,complex,Multi-KNN,square,stagewise,4,cross spline 9,32,625,5.975,0.2033781461760281,,new
+6,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.979166666666667,,,old
+6,complex,Multi-KNN,square,stagewise,2,pilot verification,90,171,4.979166666666667,15.99382013788985,,old
+6,complex,Multi-KNN,square,stagewise,3,cross spline 9,422,593,5.975,0.1471449673986353,,old
+6,complex,Multi-KNN,square,stagewise,4,cross spline 9,32,625,5.975,0.2033781461760281,,old
+6,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.979166666666667,,,new
+6,complex,Multi-RBF,square,continuous_noise,2,pilot verification,90,171,4.979166666666667,17.97317530401643,,new
+6,complex,Multi-RBF,square,continuous_noise,3,cross spline 9,422,593,5.975,0.3821967762179013,,new
+6,complex,Multi-RBF,square,continuous_noise,4,cross spline 9,32,625,5.975,0.3091474663826451,,new
+6,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.979166666666667,,,old
+6,complex,Multi-RBF,square,continuous_noise,2,pilot verification,90,171,4.979166666666667,17.97317530401643,,old
+6,complex,Multi-RBF,square,continuous_noise,3,cross spline 9,422,593,5.975,0.3821967762179013,,old
+6,complex,Multi-RBF,square,continuous_noise,4,cross spline 9,32,625,5.975,0.3091474663826455,,old
+6,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.979166666666667,,,new
+6,complex,Multi-RBF,square,low_noise_only,2,pilot verification,218,299,4.979166666666667,17.97317530401643,,new
+6,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,766,1065,5.975,0.0001128237972662752,,new
+6,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1265,5.975,7.921752249354386e-05,,new
+6,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.979166666666667,,,old
+6,complex,Multi-RBF,square,low_noise_only,2,pilot verification,218,299,4.979166666666667,17.97317530401643,,old
+6,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,766,1065,5.975,0.0001128237972662752,,old
+6,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1265,5.975,7.921752249354386e-05,,old
+6,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.979166666666667,,,new
+6,complex,Multi-RBF,square,stagewise,2,pilot verification,90,171,4.979166666666667,17.97317530401643,,new
+6,complex,Multi-RBF,square,stagewise,3,cross spline 9,422,593,5.975,0.3821967762179013,,new
+6,complex,Multi-RBF,square,stagewise,4,cross spline 9,32,625,5.975,0.3091474663826451,,new
+6,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.979166666666667,,,old
+6,complex,Multi-RBF,square,stagewise,2,pilot verification,90,171,4.979166666666667,17.97317530401643,,old
+6,complex,Multi-RBF,square,stagewise,3,cross spline 9,422,593,5.975,0.3821967762179013,,old
+6,complex,Multi-RBF,square,stagewise,4,cross spline 9,32,625,5.975,0.3091474663826451,,old
+6,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,new
+6,real,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,12.12780564330081,,new
+6,real,Multi-KNN,square,continuous_noise,3,cross spline 13 power,592,745,5.975308641975309,0.01068915385106244,,new
+6,real,Multi-KNN,square,continuous_noise,4,cross spline 13 power,32,777,5.975308641975309,0.01093414404088462,,new
+6,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,old
+6,real,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,12.12780564330081,,old
+6,real,Multi-KNN,square,continuous_noise,3,cross spline 13 power,592,745,5.975308641975309,0.01068915385106244,,old
+6,real,Multi-KNN,square,continuous_noise,4,cross spline 13 power,32,777,5.975308641975309,0.01093414404088462,,old
+6,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,new
+6,real,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,12.12780564330081,,new
+6,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,910,1175,5.975308641975309,0.0002215509739730787,,new
+6,real,Multi-KNN,square,low_noise_only,4,cross spline 13 power,200,1375,5.975308641975309,0.0003643093612306844,,new
+6,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,old
+6,real,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,12.12780564330081,,old
+6,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,910,1175,5.975308641975309,0.0002215509739730787,,old
+6,real,Multi-KNN,square,low_noise_only,4,cross spline 13 power,200,1375,5.975308641975309,0.0003643093612336869,,old
+6,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,new
+6,real,Multi-KNN,square,stagewise,2,pilot verification,72,153,3.983539094650205,12.12780564330081,,new
+6,real,Multi-KNN,square,stagewise,3,cross spline 13 power,592,745,5.975308641975309,0.01068915385106244,,new
+6,real,Multi-KNN,square,stagewise,4,cross spline 13 power,32,777,5.975308641975309,0.01093414404088462,,new
+6,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,old
+6,real,Multi-KNN,square,stagewise,2,pilot verification,72,153,3.983539094650205,12.12780564330081,,old
+6,real,Multi-KNN,square,stagewise,3,cross spline 13 power,592,745,5.975308641975309,0.01068915385106244,,old
+6,real,Multi-KNN,square,stagewise,4,cross spline 13 power,32,777,5.975308641975309,0.01093414404088462,,old
+6,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,new
+6,real,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,12.6126711653445,,new
+6,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,592,745,5.975308641975309,0.01283888970643049,,new
+6,real,Multi-RBF,square,continuous_noise,4,cross spline 13 power,32,777,5.975308641975309,0.01286931560065908,,new
+6,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,old
+6,real,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,12.6126711653445,,old
+6,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,592,745,5.975308641975309,0.01283888970643049,,old
+6,real,Multi-RBF,square,continuous_noise,4,cross spline 13 power,32,777,5.975308641975309,0.01286931560066018,,old
+6,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,new
+6,real,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,12.6126711653445,,new
+6,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,910,1175,5.975308641975309,0.0004835249036219626,,new
+6,real,Multi-RBF,square,low_noise_only,4,cross spline 13 power,200,1375,5.975308641975309,0.000426431321389454,,new
+6,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,old
+6,real,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,12.6126711653445,,old
+6,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,910,1175,5.975308641975309,0.0004835249036219626,,old
+6,real,Multi-RBF,square,low_noise_only,4,cross spline 13 power,200,1375,5.975308641975309,0.000426431321389454,,old
+6,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,new
+6,real,Multi-RBF,square,stagewise,2,pilot verification,72,153,3.983539094650205,12.6126711653445,,new
+6,real,Multi-RBF,square,stagewise,3,cross spline 13 power,592,745,5.975308641975309,0.01283888970643049,,new
+6,real,Multi-RBF,square,stagewise,4,cross spline 13 power,32,777,5.975308641975309,0.01286931560065908,,new
+6,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,old
+6,real,Multi-RBF,square,stagewise,2,pilot verification,72,153,3.983539094650205,12.6126711653445,,old
+6,real,Multi-RBF,square,stagewise,3,cross spline 13 power,592,745,5.975308641975309,0.01283888970643049,,old
+6,real,Multi-RBF,square,stagewise,4,cross spline 13 power,32,777,5.975308641975309,0.01286931560065908,,old
+7,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,new
+7,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,89.42625990048042,,new
+7,complex,Multi-KNN,square,continuous_noise,3,cross spline 7,421,574,5.80592635023223,0.1364272529722757,,new
+7,complex,Multi-KNN,square,continuous_noise,4,cross spline 7,32,606,5.80592635023223,0.1115510273974371,,new
+7,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,old
+7,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,89.42625990048042,,old
+7,complex,Multi-KNN,square,continuous_noise,3,cross spline 7,421,574,5.80592635023223,0.1364272529722757,,old
+7,complex,Multi-KNN,square,continuous_noise,4,cross spline 7,32,606,5.80592635023223,0.1115510273974376,,old
+7,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,new
+7,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,89.42625990048042,,new
+7,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,752,1017,5.80592635023223,1.703712741114686e-05,,new
+7,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1217,5.80592635023223,1.898222554761783e-05,,new
+7,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,old
+7,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,89.42625990048042,,old
+7,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,752,1017,5.80592635023223,1.703712741114686e-05,,old
+7,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1217,5.80592635023223,1.898222554761783e-05,,old
+7,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,new
+7,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,5.362052511824913,89.42625990048042,,new
+7,complex,Multi-KNN,square,stagewise,3,cross spline 7,421,574,5.80592635023223,0.1364272529722757,,new
+7,complex,Multi-KNN,square,stagewise,4,cross spline 7,32,606,5.80592635023223,0.1115510273974371,,new
+7,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,old
+7,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,5.362052511824913,89.42625990048042,,old
+7,complex,Multi-KNN,square,stagewise,3,cross spline 7,421,574,5.80592635023223,0.1364272529722757,,old
+7,complex,Multi-KNN,square,stagewise,4,cross spline 7,32,606,5.80592635023223,0.1115510273974371,,old
+7,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,new
+7,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,95.80972059656648,,new
+7,complex,Multi-RBF,square,continuous_noise,3,cross spline 7,421,574,5.80592635023223,0.1448002070748809,,new
+7,complex,Multi-RBF,square,continuous_noise,4,cross spline 7,32,606,5.80592635023223,0.1285897122432743,,new
+7,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,old
+7,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,95.80972059656648,,old
+7,complex,Multi-RBF,square,continuous_noise,3,cross spline 7,421,574,5.80592635023223,0.1448002070748814,,old
+7,complex,Multi-RBF,square,continuous_noise,4,cross spline 7,32,606,5.80592635023223,0.1285897122432743,,old
+7,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,new
+7,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,95.80972059656648,,new
+7,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,754,1019,5.80592635023223,1.376803599109379e-05,,new
+7,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1219,5.80592635023223,4.343064606311824e-05,,new
+7,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,old
+7,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,95.80972059656648,,old
+7,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,754,1019,5.80592635023223,1.376803599109379e-05,,old
+7,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1219,5.80592635023223,4.343064606287512e-05,,old
+7,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,new
+7,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,5.362052511824913,95.80972059656648,,new
+7,complex,Multi-RBF,square,stagewise,3,cross spline 7,421,574,5.80592635023223,0.1448002070748809,,new
+7,complex,Multi-RBF,square,stagewise,4,cross spline 7,32,606,5.80592635023223,0.1285897122432731,,new
+7,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,old
+7,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,5.362052511824913,95.80972059656648,,old
+7,complex,Multi-RBF,square,stagewise,3,cross spline 7,421,574,5.80592635023223,0.1448002070748809,,old
+7,complex,Multi-RBF,square,stagewise,4,cross spline 7,32,606,5.80592635023223,0.1285897122432731,,old
+7,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,new
+7,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.05832001860697296,,new
+7,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,old
+7,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.05832001860697296,,old
+7,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,new
+7,real,Multi-KNN,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.05832001860697296,,new
+7,real,Multi-KNN,square,low_noise_only,3,cross spline 13,527,800,2.211222777749792,1.683305816643368e-06,,new
+7,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,old
+7,real,Multi-KNN,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.05832001860697296,,old
+7,real,Multi-KNN,square,low_noise_only,3,cross spline 13,527,800,2.211222777749792,1.68407546642314e-06,,old
+7,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,new
+7,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.05832001860697296,,new
+7,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,old
+7,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.05832001860697296,,old
+7,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,new
+7,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.06078775117038018,,new
+7,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,old
+7,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.06078775117038025,,old
+7,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,new
+7,real,Multi-RBF,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.06078775117038025,,new
+7,real,Multi-RBF,square,low_noise_only,3,cross spline 13,528,801,2.211222777749792,1.448556093027079e-06,,new
+7,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,old
+7,real,Multi-RBF,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.06078775117038018,,old
+7,real,Multi-RBF,square,low_noise_only,3,cross spline 13,528,801,2.211222777749792,1.448556093027079e-06,,old
+7,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,new
+7,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.06078775117038018,,new
+7,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,old
+7,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.06078775117038018,,old
+8,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.449775275224582,,,new
+8,complex,Multi-KNN,square,continuous_noise,2,pilot verification,90,171,4.449775275224582,22.95091090955859,,new
+8,complex,Multi-KNN,square,continuous_noise,3,cross spline 7,374,545,4.975000000000001,0.1982874063916971,,new
+8,complex,Multi-KNN,square,continuous_noise,4,cross spline 7,32,577,4.975000000000001,0.3649886184774505,,new
+8,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.449775275224582,,,old
+8,complex,Multi-KNN,square,continuous_noise,2,pilot verification,90,171,4.449775275224582,22.95091090955859,,old
+8,complex,Multi-KNN,square,continuous_noise,3,cross spline 7,374,545,4.975000000000001,0.1982874063916971,,old
+8,complex,Multi-KNN,square,continuous_noise,4,cross spline 7,32,577,4.975000000000001,0.3649886184774505,,old
+8,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.449775275224582,,,new
+8,complex,Multi-KNN,square,low_noise_only,2,pilot verification,218,299,4.449775275224582,22.95091090955859,,new
+8,complex,Multi-KNN,square,low_noise_only,3,cross spline 13,655,954,4.975000000000001,0.0001869500579103948,,new
+8,complex,Multi-KNN,square,low_noise_only,4,cross spline 13,200,1154,4.975000000000001,0.0002000781054823542,,new
+8,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.449775275224582,,,old
+8,complex,Multi-KNN,square,low_noise_only,2,pilot verification,218,299,4.449775275224582,22.95091090955859,,old
+8,complex,Multi-KNN,square,low_noise_only,3,cross spline 13,655,954,4.975000000000001,0.0001869500579103948,,old
+8,complex,Multi-KNN,square,low_noise_only,4,cross spline 13,200,1154,4.975000000000001,0.0002000781054823542,,old
+8,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.449775275224582,,,new
+8,complex,Multi-KNN,square,stagewise,2,pilot verification,90,171,4.449775275224582,22.95091090955859,,new
+8,complex,Multi-KNN,square,stagewise,3,cross spline 7,374,545,4.975000000000001,0.1982874063916971,,new
+8,complex,Multi-KNN,square,stagewise,4,cross spline 7,32,577,4.975000000000001,0.3649886184774505,,new
+8,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.449775275224582,,,old
+8,complex,Multi-KNN,square,stagewise,2,pilot verification,90,171,4.449775275224582,22.95091090955859,,old
+8,complex,Multi-KNN,square,stagewise,3,cross spline 7,374,545,4.975000000000001,0.1982874063916971,,old
+8,complex,Multi-KNN,square,stagewise,4,cross spline 7,32,577,4.975000000000001,0.3649886184774505,,old
+8,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.449775275224582,,,new
+8,complex,Multi-RBF,square,continuous_noise,2,pilot verification,90,171,4.449775275224582,24.77831825818243,,new
+8,complex,Multi-RBF,square,continuous_noise,3,cross spline 7,374,545,4.975000000000001,0.4253078390948841,,new
+8,complex,Multi-RBF,square,continuous_noise,4,cross spline 7,32,577,4.975000000000001,0.3960509972099492,,new
+8,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.449775275224582,,,old
+8,complex,Multi-RBF,square,continuous_noise,2,pilot verification,90,171,4.449775275224582,24.77831825818243,,old
+8,complex,Multi-RBF,square,continuous_noise,3,cross spline 7,374,545,4.975000000000001,0.4253078390948841,,old
+8,complex,Multi-RBF,square,continuous_noise,4,cross spline 7,32,577,4.975000000000001,0.3960509972099492,,old
+8,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.449775275224582,,,new
+8,complex,Multi-RBF,square,low_noise_only,2,pilot verification,218,299,4.449775275224582,24.77831825818243,,new
+8,complex,Multi-RBF,square,low_noise_only,3,cross spline 13,655,954,4.975000000000001,0.0003937893603633623,,new
+8,complex,Multi-RBF,square,low_noise_only,4,cross spline 13,200,1154,4.975000000000001,0.0007786353180549606,,new
+8,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.449775275224582,,,old
+8,complex,Multi-RBF,square,low_noise_only,2,pilot verification,218,299,4.449775275224582,24.77831825818243,,old
+8,complex,Multi-RBF,square,low_noise_only,3,cross spline 13,655,954,4.975000000000001,0.0003937893603633623,,old
+8,complex,Multi-RBF,square,low_noise_only,4,cross spline 13,200,1154,4.975000000000001,0.0007786353180549606,,old
+8,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.449775275224582,,,new
+8,complex,Multi-RBF,square,stagewise,2,pilot verification,90,171,4.449775275224582,24.77831825818243,,new
+8,complex,Multi-RBF,square,stagewise,3,cross spline 7,374,545,4.975000000000001,0.4253078390948841,,new
+8,complex,Multi-RBF,square,stagewise,4,cross spline 7,32,577,4.975000000000001,0.3960509972099492,,new
+8,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.449775275224582,,,old
+8,complex,Multi-RBF,square,stagewise,2,pilot verification,90,171,4.449775275224582,24.77831825818243,,old
+8,complex,Multi-RBF,square,stagewise,3,cross spline 7,374,545,4.975000000000001,0.4253078390948841,,old
+8,complex,Multi-RBF,square,stagewise,4,cross spline 7,32,577,4.975000000000001,0.3960509972099492,,old
+8,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.140468848718942,,,new
+8,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,3.140468848718942,3.678592602906746,,new
+8,real,Multi-KNN,square,continuous_noise,3,cross spline 5 power,188,329,3.58068540459872,0.4316755811377054,,new
+8,real,Multi-KNN,square,continuous_noise,4,cross spline 5 power,16,345,3.58068540459872,0.298444052313818,,new
+8,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.140468848718942,,,old
+8,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,3.140468848718942,3.678592602906746,,old
+8,real,Multi-KNN,square,continuous_noise,3,cross spline 5 power,188,329,3.58068540459872,0.4316755811377054,,old
+8,real,Multi-KNN,square,continuous_noise,4,cross spline 5 power,16,345,3.58068540459872,0.298444052313818,,old
+8,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.140468848718942,,,new
+8,real,Multi-KNN,square,low_noise_only,2,pilot verification,164,245,3.140468848718942,3.678592602906746,,new
+8,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,416,661,3.58068540459872,0.0008795586588990757,,new
+8,real,Multi-KNN,square,low_noise_only,4,cross spline 13 power,184,845,3.58068540459872,0.005701841276920553,,new
+8,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.140468848718942,,,old
+8,real,Multi-KNN,square,low_noise_only,2,pilot verification,164,245,3.140468848718942,3.678592602906746,,old
+8,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,416,661,3.58068540459872,0.0008795586588990757,,old
+8,real,Multi-KNN,square,low_noise_only,4,cross spline 13 power,184,845,3.58068540459872,0.005701841276920553,,old
+8,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.140468848718942,,,new
+8,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,3.140468848718942,3.678592602906746,,new
+8,real,Multi-KNN,square,stagewise,3,cross spline 5 power,188,329,3.58068540459872,0.4316755811377054,,new
+8,real,Multi-KNN,square,stagewise,4,cross spline 5 power,16,345,3.58068540459872,0.298444052313818,,new
+8,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.140468848718942,,,old
+8,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,3.140468848718942,3.678592602906746,,old
+8,real,Multi-KNN,square,stagewise,3,cross spline 5 power,188,329,3.58068540459872,0.4316755811377054,,old
+8,real,Multi-KNN,square,stagewise,4,cross spline 5 power,16,345,3.58068540459872,0.298444052313818,,old
+8,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.140468848718942,,,new
+8,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,3.140468848718942,3.868947860191398,,new
+8,real,Multi-RBF,square,continuous_noise,3,cross spline 5 power,188,329,3.58068540459872,0.9769019843473778,,new
+8,real,Multi-RBF,square,continuous_noise,4,cross spline 5 power,16,345,3.58068540459872,0.2977807272647131,,new
+8,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.140468848718942,,,old
+8,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,3.140468848718942,3.868947860191398,,old
+8,real,Multi-RBF,square,continuous_noise,3,cross spline 5 power,188,329,3.58068540459872,0.9769019843473778,,old
+8,real,Multi-RBF,square,continuous_noise,4,cross spline 5 power,16,345,3.58068540459872,0.2977807272647131,,old
+8,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.140468848718942,,,new
+8,real,Multi-RBF,square,low_noise_only,2,pilot verification,164,245,3.140468848718942,3.868947860191398,,new
+8,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,416,661,3.58068540459872,0.003008257443265941,,new
+8,real,Multi-RBF,square,low_noise_only,4,cross spline 13 power,184,845,3.58068540459872,0.005507864015210367,,new
+8,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.140468848718942,,,old
+8,real,Multi-RBF,square,low_noise_only,2,pilot verification,164,245,3.140468848718942,3.868947860191398,,old
+8,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,416,661,3.58068540459872,0.003008257443265941,,old
+8,real,Multi-RBF,square,low_noise_only,4,cross spline 13 power,184,845,3.58068540459872,0.005507864015210367,,old
+8,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.140468848718942,,,new
+8,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,3.140468848718942,3.868947860191398,,new
+8,real,Multi-RBF,square,stagewise,3,cross spline 5 power,188,329,3.58068540459872,0.9769019843473778,,new
+8,real,Multi-RBF,square,stagewise,4,cross spline 5 power,16,345,3.58068540459872,0.2977807272647131,,new
+8,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.140468848718942,,,old
+8,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,3.140468848718942,3.868947860191398,,old
+8,real,Multi-RBF,square,stagewise,3,cross spline 5 power,188,329,3.58068540459872,0.9769019843473778,,old
+8,real,Multi-RBF,square,stagewise,4,cross spline 5 power,16,345,3.58068540459872,0.2977807272647131,,old
+9,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.074024319898702,,,new
+9,complex,Multi-KNN,square,continuous_noise,2,pilot verification,90,171,5.074024319898702,74.50657808495123,,new
+9,complex,Multi-KNN,square,continuous_noise,3,cross spline 17,100,271,5.074024319898702,6.12295117750911e-06,,new
+9,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.074024319898702,,,old
+9,complex,Multi-KNN,square,continuous_noise,2,pilot verification,90,171,5.074024319898702,74.50657808495123,,old
+9,complex,Multi-KNN,square,continuous_noise,3,cross spline 17,100,271,5.074024319898702,6.122951176565183e-06,,old
+9,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.074024319898702,,,new
+9,complex,Multi-KNN,square,low_noise_only,2,pilot verification,218,299,5.074024319898702,74.50657808495123,,new
+9,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,268,567,5.074024319898702,3.082668491400539e-06,,new
+9,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.074024319898702,,,old
+9,complex,Multi-KNN,square,low_noise_only,2,pilot verification,218,299,5.074024319898702,74.50657808495123,,old
+9,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,268,567,5.074024319898702,3.082668491400539e-06,,old
+9,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.074024319898702,,,new
+9,complex,Multi-KNN,square,stagewise,2,pilot verification,90,171,5.074024319898702,74.50657808495123,,new
+9,complex,Multi-KNN,square,stagewise,3,cross spline 17,100,271,5.074024319898702,6.12295117750911e-06,,new
+9,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.074024319898702,,,old
+9,complex,Multi-KNN,square,stagewise,2,pilot verification,90,171,5.074024319898702,74.50657808495123,,old
+9,complex,Multi-KNN,square,stagewise,3,cross spline 17,100,271,5.074024319898702,6.12295117750911e-06,,old
+9,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.074024319898702,,,new
+9,complex,Multi-RBF,square,continuous_noise,2,pilot verification,90,171,5.074024319898702,89.81515599875706,,new
+9,complex,Multi-RBF,square,continuous_noise,3,cross spline 17,100,271,5.074024319898702,4.27011743712759e-06,,new
+9,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.074024319898702,,,old
+9,complex,Multi-RBF,square,continuous_noise,2,pilot verification,90,171,5.074024319898702,89.81515599875706,,old
+9,complex,Multi-RBF,square,continuous_noise,3,cross spline 17,100,271,5.074024319898702,4.270117437440557e-06,,old
+9,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.074024319898702,,,new
+9,complex,Multi-RBF,square,low_noise_only,2,pilot verification,218,299,5.074024319898702,89.81515599875706,,new
+9,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,268,567,5.074024319898702,6.629246503153855e-06,,new
+9,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.074024319898702,,,old
+9,complex,Multi-RBF,square,low_noise_only,2,pilot verification,218,299,5.074024319898702,89.81515599875706,,old
+9,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,268,567,5.074024319898702,6.629246503153855e-06,,old
+9,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.074024319898702,,,new
+9,complex,Multi-RBF,square,stagewise,2,pilot verification,90,171,5.074024319898702,89.81515599875706,,new
+9,complex,Multi-RBF,square,stagewise,3,cross spline 17,100,271,5.074024319898702,4.27011743712759e-06,,new
+9,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.074024319898702,,,old
+9,complex,Multi-RBF,square,stagewise,2,pilot verification,90,171,5.074024319898702,89.81515599875706,,old
+9,complex,Multi-RBF,square,stagewise,3,cross spline 17,100,271,5.074024319898702,4.270117437440557e-06,,old
+9,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.156620633942675,,,new
+9,real,Multi-KNN,square,continuous_noise,2,pilot verification,120,201,3.156620633942675,61.01018390594228,,new
+9,real,Multi-KNN,square,continuous_noise,3,cross spline 17 power,192,393,14.01056031658489,1.598878365295061e-10,,new
+9,real,Multi-KNN,square,continuous_noise,4,cross spline 17 power,32,425,14.01056031658489,2.313691887995063e-08,,new
+9,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.156620633942675,,,old
+9,real,Multi-KNN,square,continuous_noise,2,pilot verification,120,201,3.156620633942675,61.01018390594228,,old
+9,real,Multi-KNN,square,continuous_noise,3,cross spline 17 power,192,393,14.01056031658489,1.598886387399691e-10,,old
+9,real,Multi-KNN,square,continuous_noise,4,cross spline 17 power,32,425,14.01056031658489,2.313691887995063e-08,,old
+9,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.156620633942675,,,new
+9,real,Multi-KNN,square,low_noise_only,2,pilot verification,240,321,3.156620633942675,61.01018390594228,,new
+9,real,Multi-KNN,square,low_noise_only,3,cross spline 17 power,192,513,14.01056031658489,6.991603121182032e-11,,new
+9,real,Multi-KNN,square,low_noise_only,4,cross spline 17 power,200,713,14.01056031658489,6.640428710471404e-10,,new
+9,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.156620633942675,,,old
+9,real,Multi-KNN,square,low_noise_only,2,pilot verification,240,321,3.156620633942675,61.01018390594228,,old
+9,real,Multi-KNN,square,low_noise_only,3,cross spline 17 power,192,513,14.01056031658489,6.991603121182032e-11,,old
+9,real,Multi-KNN,square,low_noise_only,4,cross spline 17 power,200,713,14.01056031658489,6.640428710471404e-10,,old
+9,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.156620633942675,,,new
+9,real,Multi-KNN,square,stagewise,2,pilot verification,120,201,3.156620633942675,61.01018390594228,,new
+9,real,Multi-KNN,square,stagewise,3,cross spline 17 power,192,393,14.01056031658489,1.598886387399691e-10,,new
+9,real,Multi-KNN,square,stagewise,4,cross spline 17 power,32,425,14.01056031658489,2.313691888045551e-08,,new
+9,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.156620633942675,,,old
+9,real,Multi-KNN,square,stagewise,2,pilot verification,120,201,3.156620633942675,61.01018390594228,,old
+9,real,Multi-KNN,square,stagewise,3,cross spline 17 power,192,393,14.01056031658489,1.598936895137715e-10,,old
+9,real,Multi-KNN,square,stagewise,4,cross spline 17 power,32,425,14.01056031658489,2.31328150085376e-08,,old
+9,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.156620633942675,,,new
+9,real,Multi-RBF,square,continuous_noise,2,pilot verification,120,201,3.156620633942675,66.25241417017911,,new
+9,real,Multi-RBF,square,continuous_noise,3,cross spline 17 power,192,393,14.01056031658489,7.881859506388166e-10,,new
+9,real,Multi-RBF,square,continuous_noise,4,cross spline 17 power,32,425,14.01056031658489,4.812665021887534e-09,,new
+9,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.156620633942675,,,old
+9,real,Multi-RBF,square,continuous_noise,2,pilot verification,120,201,3.156620633942675,66.25241417017911,,old
+9,real,Multi-RBF,square,continuous_noise,3,cross spline 17 power,192,393,14.01056031658489,7.880177200209512e-10,,old
+9,real,Multi-RBF,square,continuous_noise,4,cross spline 17 power,32,425,14.01056031658489,4.812196568830979e-09,,old
+9,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.156620633942675,,,new
+9,real,Multi-RBF,square,low_noise_only,2,pilot verification,240,321,3.156620633942675,66.25241417017911,,new
+9,real,Multi-RBF,square,low_noise_only,3,cross spline 17 power,192,513,14.01056031658489,1.909437997827926e-10,,new
+9,real,Multi-RBF,square,low_noise_only,4,cross spline 17 power,200,713,14.01056031658489,5.157296469676574e-10,,new
+9,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.156620633942675,,,old
+9,real,Multi-RBF,square,low_noise_only,2,pilot verification,240,321,3.156620633942675,66.25241417017911,,old
+9,real,Multi-RBF,square,low_noise_only,3,cross spline 17 power,192,513,14.01056031658489,1.909640721166568e-10,,old
+9,real,Multi-RBF,square,low_noise_only,4,cross spline 17 power,200,713,14.01056031658489,5.157294162507988e-10,,old
+9,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.156620633942675,,,new
+9,real,Multi-RBF,square,stagewise,2,pilot verification,120,201,3.156620633942675,66.25241417017911,,new
+9,real,Multi-RBF,square,stagewise,3,cross spline 17 power,192,393,14.01056031658489,7.881855441698229e-10,,new
+9,real,Multi-RBF,square,stagewise,4,cross spline 17 power,32,425,14.01056031658489,4.812665021887534e-09,,new
+9,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.156620633942675,,,old
+9,real,Multi-RBF,square,stagewise,2,pilot verification,120,201,3.156620633942675,66.25241417017911,,old
+9,real,Multi-RBF,square,stagewise,3,cross spline 17 power,192,393,14.01056031658489,7.881855441698229e-10,,old
+9,real,Multi-RBF,square,stagewise,4,cross spline 17 power,32,425,14.01056031658489,4.812665021887534e-09,,old
+10,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,new
+10,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,81.9595173593291,,new
+10,complex,Multi-KNN,square,continuous_noise,3,cross spline 7,417,570,5.80592635023223,0.09858606365374405,,new
+10,complex,Multi-KNN,square,continuous_noise,4,cross spline 7,32,602,5.80592635023223,0.07851026240677766,,new
+10,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,old
+10,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,81.9595173593291,,old
+10,complex,Multi-KNN,square,continuous_noise,3,cross spline 7,417,570,5.80592635023223,0.09858606365374405,,old
+10,complex,Multi-KNN,square,continuous_noise,4,cross spline 7,32,602,5.80592635023223,0.07851026240677766,,old
+10,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,new
+10,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,81.9595173593291,,new
+10,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,755,1020,5.80592635023223,1.807602521695026e-05,,new
+10,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1220,5.80592635023223,2.017752012687162e-05,,new
+10,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,old
+10,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,81.9595173593291,,old
+10,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,755,1020,5.80592635023223,1.807602521695026e-05,,old
+10,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1220,5.80592635023223,2.017752012687162e-05,,old
+10,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,new
+10,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,5.362052511824913,81.9595173593291,,new
+10,complex,Multi-KNN,square,stagewise,3,cross spline 7,417,570,5.80592635023223,0.09858606365374405,,new
+10,complex,Multi-KNN,square,stagewise,4,cross spline 7,32,602,5.80592635023223,0.07851026240677766,,new
+10,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,old
+10,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,5.362052511824913,81.9595173593291,,old
+10,complex,Multi-KNN,square,stagewise,3,cross spline 7,417,570,5.80592635023223,0.09858606365374405,,old
+10,complex,Multi-KNN,square,stagewise,4,cross spline 7,32,602,5.80592635023223,0.07851026240677766,,old
+10,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,new
+10,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,87.24578774476761,,new
+10,complex,Multi-RBF,square,continuous_noise,3,cross spline 7,418,571,5.80592635023223,0.1162892848411349,,new
+10,complex,Multi-RBF,square,continuous_noise,4,cross spline 7,32,603,5.80592635023223,0.1158401436410269,,new
+10,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.362052511824913,,,old
+10,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,5.362052511824913,87.24578774476761,,old
+10,complex,Multi-RBF,square,continuous_noise,3,cross spline 7,418,571,5.80592635023223,0.1162892848411349,,old
+10,complex,Multi-RBF,square,continuous_noise,4,cross spline 7,32,603,5.80592635023223,0.1158401436410269,,old
+10,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,new
+10,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,87.24578774476761,,new
+10,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,756,1021,5.80592635023223,2.3196154841113e-05,,new
+10,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1221,5.80592635023223,1.561110959742127e-05,,new
+10,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.362052511824913,,,old
+10,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,5.362052511824913,87.24578774476761,,old
+10,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,756,1021,5.80592635023223,2.3196154841113e-05,,old
+10,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1221,5.80592635023223,1.561110959742127e-05,,old
+10,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,new
+10,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,5.362052511824913,87.24578774476761,,new
+10,complex,Multi-RBF,square,stagewise,3,cross spline 7,418,571,5.80592635023223,0.1162892848411349,,new
+10,complex,Multi-RBF,square,stagewise,4,cross spline 7,32,603,5.80592635023223,0.1158401436410269,,new
+10,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.362052511824913,,,old
+10,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,5.362052511824913,87.24578774476761,,old
+10,complex,Multi-RBF,square,stagewise,3,cross spline 7,418,571,5.80592635023223,0.1162892848411349,,old
+10,complex,Multi-RBF,square,stagewise,4,cross spline 7,32,603,5.80592635023223,0.1158401436410269,,old
+10,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,new
+10,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.06911304880648737,,new
+10,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,old
+10,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.06911304880648737,,old
+10,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,new
+10,real,Multi-KNN,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.06911304880648737,,new
+10,real,Multi-KNN,square,low_noise_only,3,cross spline 13,527,800,2.211222777749792,2.242454721986904e-06,,new
+10,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,old
+10,real,Multi-KNN,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.06911304880648737,,old
+10,real,Multi-KNN,square,low_noise_only,3,cross spline 13,527,800,2.211222777749792,2.20313808702792e-06,,old
+10,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,new
+10,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.06911304880648737,,new
+10,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,old
+10,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.06911304880648737,,old
+10,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,new
+10,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.07276270017686064,,new
+10,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,2.211222777749792,,,old
+10,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,2.211222777749792,0.07276270017686064,,old
+10,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,new
+10,real,Multi-RBF,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.07276270017686064,,new
+10,real,Multi-RBF,square,low_noise_only,3,cross spline 13,528,801,2.211222777749792,2.366734800971977e-06,,new
+10,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,2.211222777749792,,,old
+10,real,Multi-RBF,square,low_noise_only,2,pilot verification,192,273,2.211222777749792,0.07276270017686064,,old
+10,real,Multi-RBF,square,low_noise_only,3,cross spline 13,528,801,2.211222777749792,2.366734800971977e-06,,old
+10,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,new
+10,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.07276270017686064,,new
+10,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,2.211222777749792,,,old
+10,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,2.211222777749792,0.07276270017686064,,old
+11,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.075303143762122,,,new
+11,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,5.075303143762122,25.88914513983264,,new
+11,complex,Multi-KNN,square,continuous_noise,3,cross spline 9,449,602,5.360117528961786,0.01108609512736212,,new
+11,complex,Multi-KNN,square,continuous_noise,4,cross spline 9,32,634,5.360117528961786,0.01689675614279836,,new
+11,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,5.075303143762122,,,old
+11,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,5.075303143762122,25.88914513983264,,old
+11,complex,Multi-KNN,square,continuous_noise,3,cross spline 9,449,602,5.360117528961786,0.01108609512736212,,old
+11,complex,Multi-KNN,square,continuous_noise,4,cross spline 9,32,634,5.360117528961786,0.01689675614279836,,old
+11,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.075303143762122,,,new
+11,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,5.075303143762122,25.88914513983264,,new
+11,complex,Multi-KNN,square,low_noise_only,3,cross spline 13,681,946,5.360117528961786,4.371460887159282e-05,,new
+11,complex,Multi-KNN,square,low_noise_only,4,cross spline 13,200,1146,5.360117528961786,7.866911153212668e-05,,new
+11,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,5.075303143762122,,,old
+11,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,5.075303143762122,25.88914513983264,,old
+11,complex,Multi-KNN,square,low_noise_only,3,cross spline 13,681,946,5.360117528961786,4.371463180081449e-05,,old
+11,complex,Multi-KNN,square,low_noise_only,4,cross spline 13,200,1146,5.360117528961786,7.866913456355857e-05,,old
+11,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.075303143762122,,,new
+11,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,5.075303143762122,25.88914513983264,,new
+11,complex,Multi-KNN,square,stagewise,3,cross spline 9,449,602,5.360117528961786,0.0110860951273621,,new
+11,complex,Multi-KNN,square,stagewise,4,cross spline 9,32,634,5.360117528961786,0.01689675614279836,,new
+11,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,5.075303143762122,,,old
+11,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,5.075303143762122,25.88914513983264,,old
+11,complex,Multi-KNN,square,stagewise,3,cross spline 9,449,602,5.360117528961786,0.01108609512736212,,old
+11,complex,Multi-KNN,square,stagewise,4,cross spline 9,32,634,5.360117528961786,0.01689675614279836,,old
+11,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.075303143762122,,,new
+11,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,5.075303143762122,28.35782483272548,,new
+11,complex,Multi-RBF,square,continuous_noise,3,cross spline 13,694,847,5.360117528961786,0.0001468591392881295,,new
+11,complex,Multi-RBF,square,continuous_noise,4,cross spline 13,32,879,5.360117528961786,0.0001307417143731155,,new
+11,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,5.075303143762122,,,old
+11,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,5.075303143762122,28.35782483272548,,old
+11,complex,Multi-RBF,square,continuous_noise,3,cross spline 13,694,847,5.360117528961786,0.0001468590440442343,,old
+11,complex,Multi-RBF,square,continuous_noise,4,cross spline 13,32,879,5.360117528961786,0.0001307416861747076,,old
+11,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.075303143762122,,,new
+11,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,5.075303143762122,28.35782483272547,,new
+11,complex,Multi-RBF,square,low_noise_only,3,cross spline 13,681,946,5.360117528961786,0.0003835727447874503,,new
+11,complex,Multi-RBF,square,low_noise_only,4,cross spline 13,200,1146,5.360117528961786,8.141184055329263e-05,,new
+11,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,5.075303143762122,,,old
+11,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,5.075303143762122,28.35782483272547,,old
+11,complex,Multi-RBF,square,low_noise_only,3,cross spline 13,681,946,5.360117528961786,0.0003835727447874503,,old
+11,complex,Multi-RBF,square,low_noise_only,4,cross spline 13,200,1146,5.360117528961786,8.14118405534011e-05,,old
+11,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.075303143762122,,,new
+11,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,5.075303143762122,28.35782483272548,,new
+11,complex,Multi-RBF,square,stagewise,3,cross spline 13,694,847,5.360117528961786,0.0001468590028686039,,new
+11,complex,Multi-RBF,square,stagewise,4,cross spline 13,32,879,5.360117528961786,0.000130741649203319,,new
+11,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,5.075303143762122,,,old
+11,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,5.075303143762122,28.35782483272547,,old
+11,complex,Multi-RBF,square,stagewise,3,cross spline 13,694,847,5.360117528961786,0.0001468590028686039,,old
+11,complex,Multi-RBF,square,stagewise,4,cross spline 13,32,879,5.360117528961786,0.000130741649203319,,old
+11,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.447151955250979,,,new
+11,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,4.447151955250979,12.44343860919312,,new
+11,real,Multi-KNN,square,continuous_noise,3,cross spline 9 power,432,573,4.447151955250979,0.2963333618967655,,new
+11,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.447151955250979,,,old
+11,real,Multi-KNN,square,continuous_noise,2,pilot verification,60,141,4.447151955250979,12.44343860919312,,old
+11,real,Multi-KNN,square,continuous_noise,3,cross spline 9 power,432,573,4.447151955250979,0.2963333618967655,,old
+11,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.447151955250979,,,new
+11,real,Multi-KNN,square,low_noise_only,2,pilot verification,168,249,4.447151955250979,12.44343860919312,,new
+11,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,724,973,4.447151955250979,0.05057770079857173,,new
+11,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.447151955250979,,,old
+11,real,Multi-KNN,square,low_noise_only,2,pilot verification,168,249,4.447151955250979,12.44343860919312,,old
+11,real,Multi-KNN,square,low_noise_only,3,cross spline 13 power,724,973,4.447151955250979,0.05057770079917852,,old
+11,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.447151955250979,,,new
+11,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,4.447151955250979,12.44343860919312,,new
+11,real,Multi-KNN,square,stagewise,3,cross spline 9 power,432,573,4.447151955250979,0.2963333618967655,,new
+11,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.447151955250979,,,old
+11,real,Multi-KNN,square,stagewise,2,pilot verification,60,141,4.447151955250979,12.44343860919312,,old
+11,real,Multi-KNN,square,stagewise,3,cross spline 9 power,432,573,4.447151955250979,0.2963333618967655,,old
+11,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.447151955250979,,,new
+11,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,4.447151955250979,12.91953300688574,,new
+11,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,571,712,4.447151955250979,0.01487130438659459,,new
+11,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.447151955250979,,,old
+11,real,Multi-RBF,square,continuous_noise,2,pilot verification,60,141,4.447151955250979,12.91953300688574,,old
+11,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,571,712,4.447151955250979,0.01487130438659487,,old
+11,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.447151955250979,,,new
+11,real,Multi-RBF,square,low_noise_only,2,pilot verification,168,249,4.447151955250979,12.91953300688574,,new
+11,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,723,972,4.447151955250979,0.08299500092943642,,new
+11,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.447151955250979,,,old
+11,real,Multi-RBF,square,low_noise_only,2,pilot verification,168,249,4.447151955250979,12.91953300688574,,old
+11,real,Multi-RBF,square,low_noise_only,3,cross spline 13 power,723,972,4.447151955250979,0.0829950009294379,,old
+11,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.447151955250979,,,new
+11,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,4.447151955250979,12.91953300688574,,new
+11,real,Multi-RBF,square,stagewise,3,cross spline 13 power,571,712,4.447151955250979,0.01487130438677892,,new
+11,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.447151955250979,,,old
+11,real,Multi-RBF,square,stagewise,2,pilot verification,60,141,4.447151955250979,12.91953300688574,,old
+11,real,Multi-RBF,square,stagewise,3,cross spline 13 power,571,712,4.447151955250979,0.01487130438659459,,old
+12,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.979423868312757,,,new
+12,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,4.979423868312757,20.44187764106084,,new
+12,complex,Multi-KNN,square,continuous_noise,3,cross spline 9,464,617,6.057730585729091,0.1621791837391434,,new
+12,complex,Multi-KNN,square,continuous_noise,4,cross spline 9,32,649,6.057730585729091,0.2042875551521863,,new
+12,complex,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,4.979423868312757,,,old
+12,complex,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,4.979423868312757,20.44187764106084,,old
+12,complex,Multi-KNN,square,continuous_noise,3,cross spline 9,464,617,6.057730585729091,0.1621791837391434,,old
+12,complex,Multi-KNN,square,continuous_noise,4,cross spline 9,32,649,6.057730585729091,0.2042875551521863,,old
+12,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.979423868312757,,,new
+12,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,4.979423868312757,20.44187764106084,,new
+12,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,1168,1433,6.057730585729091,6.421565571033922e-06,,new
+12,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1633,6.057730585729091,4.287150006636559e-06,,new
+12,complex,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,4.979423868312757,,,old
+12,complex,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,4.979423868312757,20.44187764106084,,old
+12,complex,Multi-KNN,square,low_noise_only,3,cross spline 17,1168,1433,6.057730585729091,6.421565571033922e-06,,old
+12,complex,Multi-KNN,square,low_noise_only,4,cross spline 17,200,1633,6.057730585729091,4.287150005145234e-06,,old
+12,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.979423868312757,,,new
+12,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,4.979423868312757,20.44187764106084,,new
+12,complex,Multi-KNN,square,stagewise,3,cross spline 9,464,617,6.057730585729091,0.1621791837391434,,new
+12,complex,Multi-KNN,square,stagewise,4,cross spline 9,32,649,6.057730585729091,0.2042875551521863,,new
+12,complex,Multi-KNN,square,stagewise,1,pilot spline,81,81,4.979423868312757,,,old
+12,complex,Multi-KNN,square,stagewise,2,pilot verification,72,153,4.979423868312757,20.44187764106084,,old
+12,complex,Multi-KNN,square,stagewise,3,cross spline 9,464,617,6.057730585729091,0.1621791837391434,,old
+12,complex,Multi-KNN,square,stagewise,4,cross spline 9,32,649,6.057730585729091,0.2042875551521863,,old
+12,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.979423868312757,,,new
+12,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,4.979423868312757,23.24417402465509,,new
+12,complex,Multi-RBF,square,continuous_noise,3,cross spline 9,464,617,6.057730585729091,0.3696766526605453,,new
+12,complex,Multi-RBF,square,continuous_noise,4,cross spline 9,32,649,6.057730585729091,0.2400918300309249,,new
+12,complex,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,4.979423868312757,,,old
+12,complex,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,4.979423868312757,23.24417402465509,,old
+12,complex,Multi-RBF,square,continuous_noise,3,cross spline 9,464,617,6.057730585729091,0.3696766526605453,,old
+12,complex,Multi-RBF,square,continuous_noise,4,cross spline 9,32,649,6.057730585729091,0.2400918300309249,,old
+12,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.979423868312757,,,new
+12,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,4.979423868312757,23.24417402465509,,new
+12,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,1167,1432,6.057730585729091,8.241018959043707e-06,,new
+12,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1632,6.057730585729091,6.285062421675445e-06,,new
+12,complex,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,4.979423868312757,,,old
+12,complex,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,4.979423868312757,23.24417402465509,,old
+12,complex,Multi-RBF,square,low_noise_only,3,cross spline 17,1167,1432,6.057730585729091,8.241018959043707e-06,,old
+12,complex,Multi-RBF,square,low_noise_only,4,cross spline 17,200,1632,6.057730585729091,6.285062422411556e-06,,old
+12,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.979423868312757,,,new
+12,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,4.979423868312757,23.24417402465509,,new
+12,complex,Multi-RBF,square,stagewise,3,cross spline 9,464,617,6.057730585729091,0.3696766526605453,,new
+12,complex,Multi-RBF,square,stagewise,4,cross spline 9,32,649,6.057730585729091,0.2400918300309249,,new
+12,complex,Multi-RBF,square,stagewise,1,pilot spline,81,81,4.979423868312757,,,old
+12,complex,Multi-RBF,square,stagewise,2,pilot verification,72,153,4.979423868312757,23.24417402465509,,old
+12,complex,Multi-RBF,square,stagewise,3,cross spline 9,464,617,6.057730585729091,0.3696766526605453,,old
+12,complex,Multi-RBF,square,stagewise,4,cross spline 9,32,649,6.057730585729091,0.2400918300309249,,old
+12,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,new
+12,real,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,13.57458887805962,,new
+12,real,Multi-KNN,square,continuous_noise,3,cross spline 13 power,656,809,6.057730585729091,0.01348418351054635,,new
+12,real,Multi-KNN,square,continuous_noise,4,cross spline 13 power,32,841,6.057730585729091,0.0107140700493302,,new
+12,real,Multi-KNN,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,old
+12,real,Multi-KNN,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,13.57458887805962,,old
+12,real,Multi-KNN,square,continuous_noise,3,cross spline 13 power,656,809,6.057730585729091,0.01348418351054635,,old
+12,real,Multi-KNN,square,continuous_noise,4,cross spline 13 power,32,841,6.057730585729091,0.0107140700493302,,old
+12,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,new
+12,real,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,13.57458887805962,,new
+12,real,Multi-KNN,square,low_noise_only,3,cross spline 17 power,1244,1509,6.057730585729091,9.525919526386101e-06,,new
+12,real,Multi-KNN,square,low_noise_only,4,cross spline 17 power,200,1709,6.057730585729091,1.174780996928735e-05,,new
+12,real,Multi-KNN,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,old
+12,real,Multi-KNN,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,13.57458887805963,,old
+12,real,Multi-KNN,square,low_noise_only,3,cross spline 17 power,1244,1509,6.057730585729091,9.539607472625315e-06,,old
+12,real,Multi-KNN,square,low_noise_only,4,cross spline 17 power,200,1709,6.057730585729091,1.174889760266733e-05,,old
+12,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,new
+12,real,Multi-KNN,square,stagewise,2,pilot verification,72,153,3.983539094650205,13.57458887805962,,new
+12,real,Multi-KNN,square,stagewise,3,cross spline 13 power,656,809,6.057730585729091,0.01348418351054635,,new
+12,real,Multi-KNN,square,stagewise,4,cross spline 13 power,32,841,6.057730585729091,0.0107140700493302,,new
+12,real,Multi-KNN,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,old
+12,real,Multi-KNN,square,stagewise,2,pilot verification,72,153,3.983539094650205,13.57458887805962,,old
+12,real,Multi-KNN,square,stagewise,3,cross spline 13 power,656,809,6.057730585729091,0.01348418351054635,,old
+12,real,Multi-KNN,square,stagewise,4,cross spline 13 power,32,841,6.057730585729091,0.0107140700493302,,old
+12,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,new
+12,real,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,14.13530190153331,,new
+12,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,655,808,6.057730585729091,0.01655923290692428,,new
+12,real,Multi-RBF,square,continuous_noise,4,cross spline 13 power,32,840,6.057730585729091,0.01223689222495138,,new
+12,real,Multi-RBF,square,continuous_noise,1,pilot spline,81,81,3.983539094650205,,,old
+12,real,Multi-RBF,square,continuous_noise,2,pilot verification,72,153,3.983539094650205,14.13530190153331,,old
+12,real,Multi-RBF,square,continuous_noise,3,cross spline 13 power,655,808,6.057730585729091,0.01655923290692428,,old
+12,real,Multi-RBF,square,continuous_noise,4,cross spline 13 power,32,840,6.057730585729091,0.01223689222495138,,old
+12,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,new
+12,real,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,14.13530190153331,,new
+12,real,Multi-RBF,square,low_noise_only,3,cross spline 17 power,1244,1509,6.057730585729091,1.02443460877918e-05,,new
+12,real,Multi-RBF,square,low_noise_only,4,cross spline 17 power,200,1709,6.057730585729091,1.312350372480244e-05,,new
+12,real,Multi-RBF,square,low_noise_only,1,pilot spline,81,81,3.983539094650205,,,old
+12,real,Multi-RBF,square,low_noise_only,2,pilot verification,184,265,3.983539094650205,14.13530190153331,,old
+12,real,Multi-RBF,square,low_noise_only,3,cross spline 17 power,1244,1509,6.057730585729091,1.02443460877918e-05,,old
+12,real,Multi-RBF,square,low_noise_only,4,cross spline 17 power,200,1709,6.057730585729091,1.312350372480244e-05,,old
+12,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,new
+12,real,Multi-RBF,square,stagewise,2,pilot verification,72,153,3.983539094650205,14.13530190153331,,new
+12,real,Multi-RBF,square,stagewise,3,cross spline 13 power,655,808,6.057730585729091,0.01655923290692428,,new
+12,real,Multi-RBF,square,stagewise,4,cross spline 13 power,32,840,6.057730585729091,0.01223689222495385,,new
+12,real,Multi-RBF,square,stagewise,1,pilot spline,81,81,3.983539094650205,,,old
+12,real,Multi-RBF,square,stagewise,2,pilot verification,72,153,3.983539094650205,14.13530190153331,,old
+12,real,Multi-RBF,square,stagewise,3,cross spline 13 power,655,808,6.057730585729091,0.01655923290692428,,old
+12,real,Multi-RBF,square,stagewise,4,cross spline 13 power,32,840,6.057730585729091,0.01223689222495385,,old

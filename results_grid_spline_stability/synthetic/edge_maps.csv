@@ -1,0 +1,7 @@
+run_id,policy,version,method,M,common_side,max_point_percent,NRMSE10
+H049-real-50-1,low_noise_only,old,cross spline 17,28945,445,2054888.5952976677,8209.851363501983
+H049-real-50-1,low_noise_only,new,cross spline 3,28945,445,65.1431627409506,2.139266242755612
+H042-real-clean-1,stagewise,old,cross spline 17 power,6229,378,4523.263645692947,19.416163459052658
+H042-real-clean-1,stagewise,new,cross spline 9 power,6229,378,12.294437013949823,0.1363261718001739
+H018-complex-clean-1,low_noise_only,old,cross spline 17,2324,73,1290.6959672562782,20.08370688209341
+H018-complex-clean-1,low_noise_only,new,cross spline 5,2324,73,24.329688158449542,0.57042929210452
